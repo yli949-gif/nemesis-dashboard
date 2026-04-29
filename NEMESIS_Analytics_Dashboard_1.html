@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEMESIS Fleet Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0a0d14;
+    --surface: #111520;
+    --surface2: #161b2a;
+    --border: #1e2640;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #7fff6b;
+    --warn: #ffb020;
+    --danger: #ff3b5c;
+    --text: #e8eaf0;
+    --muted: #6b7499;
+    --aircraft: #00d4ff;
+    --bird: #7fff6b;
+    --unknown: #ff6b35;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* HEADER */
+  header {
+    padding: 24px 40px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+  }
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text);
+  }
+  .header-meta {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  /* LAYER TABS */
+  .layer-tabs {
+    display: flex;
+    padding: 0 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    gap: 0;
+  }
+  .tab {
+    padding: 14px 24px;
+    font-size: 12px;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* LAYER PANELS */
+  .layer { display: none; padding: 32px 40px; }
+  .layer.active { display: block; }
+
+  /* KPI ROW */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .kpi.warn::before { background: var(--warn); }
+  .kpi.danger::before { background: var(--danger); }
+  .kpi.good::before { background: var(--accent3); }
+  .kpi-label {
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .kpi-value {
+    font-family: 'Space Mono', monospace;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .status-badge {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    margin-top: 4px;
+  }
+  .status-normal { background: rgba(127,255,107,0.15); color: var(--accent3); border: 1px solid var(--accent3); }
+  .status-degraded { background: rgba(255,59,92,0.15); color: var(--danger); border: 1px solid var(--danger); }
+  .status-watch { background: rgba(255,176,32,0.15); color: var(--warn); border: 1px solid var(--warn); }
+
+  /* GRID LAYOUTS */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .grid-2-1 { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+  .grid-1-2 { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+
+  /* CHART CARDS */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 24px;
+  }
+  .card-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .card-subtitle {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 20px;
+    font-weight: 500;
+  }
+  .chart-area { width: 100%; }
+
+  /* LEGEND */
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+  .legend-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .legend-line {
+    width: 16px; height: 2px;
+    flex-shrink: 0;
+  }
+
+  /* SPARKLINE TABLE */
+  .spark-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .spark-table th {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    padding: 8px 12px 12px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+  .spark-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(30,38,64,0.5);
+    vertical-align: middle;
+    color: var(--text);
+  }
+  .spark-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .device-name {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+  }
+  .device-name.degraded { color: var(--danger); }
+  .device-name.watch { color: var(--warn); }
+  .fp-bar-bg {
+    background: var(--border);
+    height: 4px;
+    border-radius: 2px;
+    width: 80px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .fp-bar-fill {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    border-radius: 2px;
+  }
+
+  /* INSIGHT BOX */
+  .insight-box {
+    background: rgba(0, 212, 255, 0.04);
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    border-left: 3px solid var(--accent);
+    padding: 16px 20px;
+    margin-top: 20px;
+  }
+  .insight-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .insight-text {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .insight-text strong { color: var(--accent); }
+
+  .proxy-note {
+    font-size: 10px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    margin-top: 12px;
+    padding: 8px;
+    border: 1px dashed var(--border);
+  }
+
+  /* WRITEUP */
+  .writeup {
+    max-width: 760px;
+    line-height: 1.8;
+  }
+  .writeup h2 {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin: 28px 0 12px;
+  }
+  .writeup h2:first-child { margin-top: 0; }
+  .writeup p { font-size: 14px; color: var(--text); margin-bottom: 12px; }
+  .writeup ul { padding-left: 20px; margin-bottom: 12px; }
+  .writeup li { font-size: 14px; color: var(--text); margin-bottom: 6px; }
+  .writeup strong { color: var(--accent); }
+
+  /* Axis / SVG styles */
+  .axis text { fill: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px; }
+  .axis path, .axis line { stroke: var(--border); }
+  .grid line { stroke: var(--border); stroke-opacity: 0.5; stroke-dasharray: 2,4; }
+  .grid path { stroke: none; }
+
+  svg text { font-family: 'DM Sans', sans-serif; }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 1000;
+    max-width: 200px;
+    line-height: 1.6;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip strong { color: var(--accent); font-family: 'Space Mono', monospace; font-size: 11px; }
+
+  .mb-20 { margin-bottom: 20px; }
+  .mb-32 { margin-bottom: 32px; }
+
+  /* Baseline ref line label */
+  .baseline-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    fill: var(--warn);
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">NEMESIS &nbsp;/&nbsp; Fleet Detection Analytics</div>
+    <h1>DETECTION INTELLIGENCE DASHBOARD</h1>
+  </div>
+  <div class="header-meta">
+    Fleet: 15 units active<br>
+    Period: Apr 1 – Apr 30, 2026<br>
+    Data: 48,520 detections
+  </div>
+</header>
+
+<div class="layer-tabs">
+  <div class="tab active" data-layer="layer1">Fleet Pulse</div>
+  <div class="tab" data-layer="layer2">Pattern Analysis</div>
+  <div class="tab" data-layer="layer3">Methodology & Insights</div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<!-- LAYER 1: FLEET PULSE -->
+<div class="layer active" id="layer1">
+
+  <div class="kpi-row" id="kpi-row"></div>
+
+  <div class="grid-2-1 mb-32">
+    <div class="card">
+      <div class="card-title">Q1 — Fleet Activity Over Time</div>
+      <div class="card-subtitle">Daily detections by target type · 30-day window</div>
+      <div class="legend" id="legend-daily"></div>
+      <div class="chart-area" id="chart-daily"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Q2 — Detection Type Breakdown</div>
+      <div class="card-subtitle">Fleet-wide classification · Apr 2026</div>
+      <div class="chart-area" id="chart-types"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Device × Day — Fleet Health Matrix</div>
+    <div class="card-subtitle">Detection volume per device per day · color = SNR quality · hover for details</div>
+    <div class="chart-area" id="chart-fleet-heatmap"></div>
+    <div class="insight-box" style="margin-top:16px;">
+      <div class="insight-label">Stephen Few · Baseline Rule</div>
+      <div class="insight-text">Fleet mean SNR = <strong>19.8 dB</strong> · Fleet mean FP rate = <strong>7.2%</strong> · Use these as reference when interpreting individual device performance below.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- LAYER 2: PATTERN ANALYSIS -->
+<div class="layer" id="layer2">
+
+  <div class="grid-2 mb-20">
+    <div class="card">
+      <div class="card-title">Q3 — SNR Quality by Hour × Weather</div>
+      <div class="card-subtitle">Average signal-to-noise ratio · darker = stronger signal</div>
+      <div class="chart-area" id="chart-snr-heat"></div>
+      <div class="proxy-note">⚠ Color uses single-hue gradient (blue scale) per Tufte's perceptual linearity recommendation. Avoid red/green for SNR.</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Q3 — SNR by Target Type & Hour</div>
+      <div class="card-subtitle">Aircraft vs bird vs unknown · signal strength over 24h</div>
+      <div class="legend" id="legend-snr-type"></div>
+      <div class="chart-area" id="chart-snr-type"></div>
+    </div>
+  </div>
+
+  <div class="grid-1-2">
+    <div class="card">
+      <div class="card-title">Q4 — False Positive Rate by Weather</div>
+      <div class="card-subtitle">FP proxy · rain & fog correlation</div>
+      <div class="chart-area" id="chart-fp-weather"></div>
+      <div class="proxy-note">⚠ FP defined as detections with SNR &lt; 10 (proxy metric, not ground truth). All thresholds require validation against labeled data.</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Q4 — Device FP Rates · Sparkline Matrix</div>
+      <div class="card-subtitle">30-day false positive trend per device · Tufte sparkline format</div>
+      <div id="spark-table-container"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- LAYER 3: WRITEUP -->
+<div class="layer" id="layer3">
+  <div class="writeup">
+    <h2>Metrics Selected & Rationale</h2>
+    <p>Four metrics anchor this dashboard, each chosen to answer one of the four brief questions while also supporting cross-signal validation.</p>
+    <ul>
+      <li><strong>Daily detection count by type</strong> — the most direct measure of fleet activity over time. Stratifying by predicted label (aircraft / bird / unknown) immediately surfaces whether volume changes are driven by real-world traffic or classification instability. A spike in "unknown" without a corresponding spike in "aircraft" is a classifier signal, not a traffic signal.</li>
+      <li><strong>Average SNR by hour × weather</strong> — SNR is the raw quality signal baked into the physics of radar. Crossing it against both time-of-day and weather simultaneously reveals interaction effects that neither axis alone would show. The heatmap encodes this in a single view, consistent with Tufte's data-ink ratio principle.</li>
+      <li><strong>False positive rate (proxy)</strong> — without labeled ground truth, FP is estimated as detections with SNR &lt; 10 dB. This is a proxy, not a fact, and is labeled as such on every chart. The key insight is not the absolute rate but the relative pattern: device_3 (14.4%) and device_7 (17.4%) are 2–2.4× the fleet mean. That pattern is robust even if the threshold changes.</li>
+      <li><strong>Device × day health matrix</strong> — a fleet of 15 units requires a fleet-level view. Individual device charts are insufficient; small multiples with a shared color scale (per Few's axis consistency rule) allow instant identification of which devices are drifting and when the drift started.</li>
+    </ul>
+
+    <h2>Design Decisions & Tradeoffs</h2>
+    <p>This dashboard intentionally follows <strong>Stephen Few's operational dashboard principles</strong> for Layer 1 (Fleet Pulse) — action-oriented, no unnecessary decoration, baseline reference lines — and <strong>Edward Tufte's information density principles</strong> for Layer 2 (Pattern Analysis) — sparklines, heatmaps, small multiples with identical axes.</p>
+    <p>The two-layer structure separates the "is something wrong?" question from the "why is it wrong?" question. A customer operations team uses Layer 1. A field engineer uses Layer 2.</p>
+
+    <h2>One Insight to Dig Into with Real Data</h2>
+    <p>The most valuable question this synthetic data raises — and that real data could answer definitively — is: <strong>do device_3 and device_7's elevated FP rates correlate with specific weather windows, or are they degraded at baseline regardless of conditions?</strong></p>
+    <p>In the synthetic data, device_7's FP rate rises from ~12% in clear conditions to ~22% in rain. If real data confirms this interaction, the recommendation changes entirely: these devices don't need replacement, they need a weather-conditional detection threshold adjustment. That's a firmware fix, not a hardware fix — and it has significant cost implications for a 15-unit deployment.</p>
+    <p>The second thing worth investigating: the "unknown" classification cluster. In this data, unknowns appear when SNR &lt; 8 dB regardless of true object type. If real labeled data shows that unknowns cluster in specific azimuth/velocity ranges, that's a classifier tuning opportunity — not a sensor problem.</p>
+
+    <h2>What This Dashboard Does Not Answer</h2>
+    <p>Per Few's critique of dashboard over-confidence: this dashboard does not establish whether the detection rate is <em>good</em>. Without a coverage baseline (what objects should have been detected?), detection count is an activity metric, not a performance metric. The next iteration should incorporate a miss rate — objects with high SNR that were not detected — which is also available in this dataset but excluded from the current views to keep the scope manageable.</p>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// EMBEDDED DATA
+// ============================================================
+const RAW = {"daily": [{"date": "2026-04-01", "predicted_label": "bird", "count": 128}, {"date": "2026-04-01", "predicted_label": "unknown", "count": 95}, {"date": "2026-04-02", "predicted_label": "aircraft", "count": 695}, {"date": "2026-04-02", "predicted_label": "bird", "count": 265}, {"date": "2026-04-02", "predicted_label": "unknown", "count": 74}, {"date": "2026-04-03", "predicted_label": "aircraft", "count": 1453}, {"date": "2026-04-03", "predicted_label": "bird", "count": 207}, {"date": "2026-04-03", "predicted_label": "unknown", "count": 142}, {"date": "2026-04-04", "predicted_label": "aircraft", "count": 176}, {"date": "2026-04-04", "predicted_label": "bird", "count": 151}, {"date": "2026-04-04", "predicted_label": "unknown", "count": 118}, {"date": "2026-04-05", "predicted_label": "aircraft", "count": 1324}, {"date": "2026-04-05", "predicted_label": "bird", "count": 571}, {"date": "2026-04-05", "predicted_label": "unknown", "count": 31}, {"date": "2026-04-06", "predicted_label": "aircraft", "count": 1102}, {"date": "2026-04-06", "predicted_label": "bird", "count": 134}, {"date": "2026-04-07", "predicted_label": "aircraft", "count": 1255}, {"date": "2026-04-07", "predicted_label": "bird", "count": 169}, {"date": "2026-04-07", "predicted_label": "unknown", "count": 157}, {"date": "2026-04-08", "predicted_label": "aircraft", "count": 621}, {"date": "2026-04-08", "predicted_label": "bird", "count": 264}, {"date": "2026-04-09", "predicted_label": "aircraft", "count": 794}, {"date": "2026-04-09", "predicted_label": "bird", "count": 404}, {"date": "2026-04-09", "predicted_label": "unknown", "count": 142}, {"date": "2026-04-10", "predicted_label": "aircraft", "count": 1749}, {"date": "2026-04-10", "predicted_label": "unknown", "count": 102}, {"date": "2026-04-11", "predicted_label": "aircraft", "count": 539}, {"date": "2026-04-11", "predicted_label": "bird", "count": 350}, {"date": "2026-04-11", "predicted_label": "unknown", "count": 2}, {"date": "2026-04-12", "predicted_label": "aircraft", "count": 3194}, {"date": "2026-04-12", "predicted_label": "bird", "count": 160}, {"date": "2026-04-12", "predicted_label": "unknown", "count": 302}, {"date": "2026-04-13", "predicted_label": "aircraft", "count": 2076}, {"date": "2026-04-13", "predicted_label": "bird", "count": 868}, {"date": "2026-04-13", "predicted_label": "unknown", "count": 3}, {"date": "2026-04-14", "predicted_label": "aircraft", "count": 638}, {"date": "2026-04-14", "predicted_label": "bird", "count": 649}, {"date": "2026-04-14", "predicted_label": "unknown", "count": 136}, {"date": "2026-04-15", "predicted_label": "aircraft", "count": 1297}, {"date": "2026-04-15", "predicted_label": "bird", "count": 719}, {"date": "2026-04-15", "predicted_label": "unknown", "count": 124}, {"date": "2026-04-16", "predicted_label": "aircraft", "count": 1129}, {"date": "2026-04-16", "predicted_label": "bird", "count": 204}, {"date": "2026-04-16", "predicted_label": "unknown", "count": 22}, {"date": "2026-04-17", "predicted_label": "aircraft", "count": 275}, {"date": "2026-04-17", "predicted_label": "bird", "count": 64}, {"date": "2026-04-17", "predicted_label": "unknown", "count": 39}, {"date": "2026-04-18", "predicted_label": "aircraft", "count": 997}, {"date": "2026-04-18", "predicted_label": "bird", "count": 314}, {"date": "2026-04-18", "predicted_label": "unknown", "count": 1}, {"date": "2026-04-19", "predicted_label": "aircraft", "count": 298}, {"date": "2026-04-19", "predicted_label": "bird", "count": 277}, {"date": "2026-04-19", "predicted_label": "unknown", "count": 209}, {"date": "2026-04-20", "predicted_label": "aircraft", "count": 3433}, {"date": "2026-04-20", "predicted_label": "bird", "count": 178}, {"date": "2026-04-20", "predicted_label": "unknown", "count": 59}, {"date": "2026-04-21", "predicted_label": "aircraft", "count": 1528}, {"date": "2026-04-21", "predicted_label": "bird", "count": 828}, {"date": "2026-04-21", "predicted_label": "unknown", "count": 93}, {"date": "2026-04-22", "predicted_label": "aircraft", "count": 612}, {"date": "2026-04-22", "predicted_label": "bird", "count": 138}, {"date": "2026-04-22", "predicted_label": "unknown", "count": 214}, {"date": "2026-04-23", "predicted_label": "aircraft", "count": 410}, {"date": "2026-04-23", "predicted_label": "bird", "count": 544}, {"date": "2026-04-23", "predicted_label": "unknown", "count": 162}, {"date": "2026-04-24", "predicted_label": "aircraft", "count": 271}, {"date": "2026-04-24", "predicted_label": "bird", "count": 364}, {"date": "2026-04-24", "predicted_label": "unknown", "count": 37}, {"date": "2026-04-25", "predicted_label": "aircraft", "count": 1518}, {"date": "2026-04-25", "predicted_label": "bird", "count": 491}, {"date": "2026-04-25", "predicted_label": "unknown", "count": 54}, {"date": "2026-04-26", "predicted_label": "aircraft", "count": 2091}, {"date": "2026-04-26", "predicted_label": "bird", "count": 206}, {"date": "2026-04-26", "predicted_label": "unknown", "count": 96}, {"date": "2026-04-27", "predicted_label": "aircraft", "count": 1662}, {"date": "2026-04-27", "predicted_label": "bird", "count": 510}, {"date": "2026-04-28", "predicted_label": "aircraft", "count": 1607}, {"date": "2026-04-28", "predicted_label": "bird", "count": 258}, {"date": "2026-04-28", "predicted_label": "unknown", "count": 46}, {"date": "2026-04-29", "predicted_label": "aircraft", "count": 1449}, {"date": "2026-04-29", "predicted_label": "bird", "count": 203}, {"date": "2026-04-29", "predicted_label": "unknown", "count": 238}, {"date": "2026-04-30", "predicted_label": "aircraft", "count": 1812}, {"date": "2026-04-30", "predicted_label": "bird", "count": 183}, {"date": "2026-04-30", "predicted_label": "unknown", "count": 16}], "fleet_daily": [{"date": "2026-04-01", "total": 223}, {"date": "2026-04-02", "total": 1034}, {"date": "2026-04-03", "total": 1802}, {"date": "2026-04-04", "total": 445}, {"date": "2026-04-05", "total": 1926}, {"date": "2026-04-06", "total": 1236}, {"date": "2026-04-07", "total": 1581}, {"date": "2026-04-08", "total": 885}, {"date": "2026-04-09", "total": 1340}, {"date": "2026-04-10", "total": 1851}, {"date": "2026-04-11", "total": 891}, {"date": "2026-04-12", "total": 3656}, {"date": "2026-04-13", "total": 2947}, {"date": "2026-04-14", "total": 1423}, {"date": "2026-04-15", "total": 2140}, {"date": "2026-04-16", "total": 1355}, {"date": "2026-04-17", "total": 378}, {"date": "2026-04-18", "total": 1312}, {"date": "2026-04-19", "total": 784}, {"date": "2026-04-20", "total": 3670}, {"date": "2026-04-21", "total": 2449}, {"date": "2026-04-22", "total": 964}, {"date": "2026-04-23", "total": 1116}, {"date": "2026-04-24", "total": 672}, {"date": "2026-04-25", "total": 2063}, {"date": "2026-04-26", "total": 2393}, {"date": "2026-04-27", "total": 2172}, {"date": "2026-04-28", "total": 1911}, {"date": "2026-04-29", "total": 1890}, {"date": "2026-04-30", "total": 2011}], "type_dist": [{"predicted_label": "aircraft", "count": 36005}, {"predicted_label": "bird", "count": 9801}, {"predicted_label": "unknown", "count": 2714}], "snr_heat": [{"hour": 0, "weather": "clear", "snr": 19.98}, {"hour": 0, "weather": "fog", "snr": 18.32}, {"hour": 0, "weather": "rain", "snr": 17.14}, {"hour": 1, "weather": "clear", "snr": 19.84}, {"hour": 1, "weather": "fog", "snr": 18.73}, {"hour": 1, "weather": "rain", "snr": 17.27}, {"hour": 2, "weather": "clear", "snr": 20.36}, {"hour": 2, "weather": "fog", "snr": 18.59}, {"hour": 2, "weather": "rain", "snr": 17.35}, {"hour": 3, "weather": "clear", "snr": 20.53}, {"hour": 3, "weather": "fog", "snr": 19.31}, {"hour": 3, "weather": "rain", "snr": 16.97}, {"hour": 4, "weather": "clear", "snr": 20.49}, {"hour": 4, "weather": "fog", "snr": 18.96}, {"hour": 4, "weather": "rain", "snr": 17.79}, {"hour": 5, "weather": "clear", "snr": 21.0}, {"hour": 5, "weather": "fog", "snr": 19.1}, {"hour": 5, "weather": "rain", "snr": 16.95}, {"hour": 6, "weather": "clear", "snr": 20.65}, {"hour": 6, "weather": "fog", "snr": 19.11}, {"hour": 6, "weather": "rain", "snr": 17.88}, {"hour": 7, "weather": "clear", "snr": 21.14}, {"hour": 7, "weather": "fog", "snr": 19.2}, {"hour": 7, "weather": "rain", "snr": 18.33}, {"hour": 8, "weather": "clear", "snr": 20.96}, {"hour": 8, "weather": "fog", "snr": 18.31}, {"hour": 8, "weather": "rain", "snr": 18.34}, {"hour": 9, "weather": "clear", "snr": 20.73}, {"hour": 9, "weather": "fog", "snr": 19.46}, {"hour": 9, "weather": "rain", "snr": 16.99}, {"hour": 10, "weather": "clear", "snr": 20.47}, {"hour": 10, "weather": "fog", "snr": 18.5}, {"hour": 10, "weather": "rain", "snr": 16.56}, {"hour": 11, "weather": "clear", "snr": 20.64}, {"hour": 11, "weather": "fog", "snr": 19.87}, {"hour": 11, "weather": "rain", "snr": 17.67}, {"hour": 12, "weather": "clear", "snr": 21.11}, {"hour": 12, "weather": "fog", "snr": 18.86}, {"hour": 12, "weather": "rain", "snr": 17.78}, {"hour": 13, "weather": "clear", "snr": 20.46}, {"hour": 13, "weather": "fog", "snr": 18.7}, {"hour": 13, "weather": "rain", "snr": 18.01}, {"hour": 14, "weather": "clear", "snr": 19.96}, {"hour": 14, "weather": "fog", "snr": 18.96}, {"hour": 14, "weather": "rain", "snr": 17.09}, {"hour": 15, "weather": "clear", "snr": 20.45}, {"hour": 15, "weather": "fog", "snr": 18.51}, {"hour": 15, "weather": "rain", "snr": 17.22}, {"hour": 16, "weather": "clear", "snr": 21.65}, {"hour": 16, "weather": "fog", "snr": 19.39}, {"hour": 16, "weather": "rain", "snr": 16.89}, {"hour": 17, "weather": "clear", "snr": 20.88}, {"hour": 17, "weather": "fog", "snr": 18.91}, {"hour": 17, "weather": "rain", "snr": 17.21}, {"hour": 18, "weather": "clear", "snr": 20.82}, {"hour": 18, "weather": "fog", "snr": 18.84}, {"hour": 18, "weather": "rain", "snr": 17.87}, {"hour": 19, "weather": "clear", "snr": 20.24}, {"hour": 19, "weather": "fog", "snr": 18.97}, {"hour": 19, "weather": "rain", "snr": 17.04}, {"hour": 20, "weather": "clear", "snr": 20.48}, {"hour": 20, "weather": "fog", "snr": 18.86}, {"hour": 20, "weather": "rain", "snr": 17.0}, {"hour": 21, "weather": "clear", "snr": 20.33}, {"hour": 21, "weather": "fog", "snr": 17.66}, {"hour": 21, "weather": "rain", "snr": 17.05}, {"hour": 22, "weather": "clear", "snr": 20.08}, {"hour": 22, "weather": "fog", "snr": 18.46}, {"hour": 22, "weather": "rain", "snr": 17.8}, {"hour": 23, "weather": "clear", "snr": 20.75}, {"hour": 23, "weather": "fog", "snr": 17.53}, {"hour": 23, "weather": "rain", "snr": 17.41}], "fp_dev": [{"device_id": "device_1", "total": 3382, "fp": 218, "avg_snr": 19.69, "fp_rate": 0.064}, {"device_id": "device_10", "total": 3529, "fp": 220, "avg_snr": 19.86, "fp_rate": 0.062}, {"device_id": "device_11", "total": 3139, "fp": 303, "avg_snr": 19.87, "fp_rate": 0.097}, {"device_id": "device_12", "total": 3721, "fp": 262, "avg_snr": 19.76, "fp_rate": 0.07}, {"device_id": "device_13", "total": 3628, "fp": 222, "avg_snr": 19.79, "fp_rate": 0.061}, {"device_id": "device_14", "total": 3261, "fp": 190, "avg_snr": 19.87, "fp_rate": 0.058}, {"device_id": "device_15", "total": 3309, "fp": 212, "avg_snr": 19.88, "fp_rate": 0.064}, {"device_id": "device_2", "total": 3695, "fp": 204, "avg_snr": 19.72, "fp_rate": 0.055}, {"device_id": "device_3", "total": 2089, "fp": 301, "avg_snr": 19.72, "fp_rate": 0.144}, {"device_id": "device_4", "total": 3514, "fp": 238, "avg_snr": 19.9, "fp_rate": 0.068}, {"device_id": "device_5", "total": 3224, "fp": 198, "avg_snr": 19.85, "fp_rate": 0.061}, {"device_id": "device_6", "total": 3227, "fp": 204, "avg_snr": 19.71, "fp_rate": 0.063}, {"device_id": "device_7", "total": 1688, "fp": 293, "avg_snr": 19.69, "fp_rate": 0.174}, {"device_id": "device_8", "total": 3619, "fp": 241, "avg_snr": 19.76, "fp_rate": 0.067}, {"device_id": "device_9", "total": 3495, "fp": 203, "avg_snr": 19.84, "fp_rate": 0.058}], "fp_spark": [{"device_id": "device_1", "date": "2026-04-01", "total": 18, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_1", "date": "2026-04-02", "total": 75, "fp": 5, "fp_rate": 0.067}, {"device_id": "device_1", "date": "2026-04-03", "total": 126, "fp": 7, "fp_rate": 0.056}, {"device_id": "device_1", "date": "2026-04-04", "total": 26, "fp": 3, "fp_rate": 0.115}, {"device_id": "device_1", "date": "2026-04-05", "total": 137, "fp": 9, "fp_rate": 0.066}, {"device_id": "device_1", "date": "2026-04-06", "total": 81, "fp": 8, "fp_rate": 0.099}, {"device_id": "device_1", "date": "2026-04-07", "total": 111, "fp": 7, "fp_rate": 0.063}, {"device_id": "device_1", "date": "2026-04-08", "total": 62, "fp": 2, "fp_rate": 0.032}, {"device_id": "device_1", "date": "2026-04-09", "total": 93, "fp": 5, "fp_rate": 0.054}, {"device_id": "device_1", "date": "2026-04-10", "total": 124, "fp": 8, "fp_rate": 0.065}, {"device_id": "device_1", "date": "2026-04-11", "total": 61, "fp": 5, "fp_rate": 0.082}, {"device_id": "device_1", "date": "2026-04-12", "total": 254, "fp": 12, "fp_rate": 0.047}, {"device_id": "device_1", "date": "2026-04-13", "total": 210, "fp": 13, "fp_rate": 0.062}, {"device_id": "device_1", "date": "2026-04-14", "total": 95, "fp": 1, "fp_rate": 0.011}, {"device_id": "device_1", "date": "2026-04-15", "total": 150, "fp": 10, "fp_rate": 0.067}, {"device_id": "device_1", "date": "2026-04-16", "total": 90, "fp": 4, "fp_rate": 0.044}, {"device_id": "device_1", "date": "2026-04-17", "total": 30, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_1", "date": "2026-04-18", "total": 98, "fp": 10, "fp_rate": 0.102}, {"device_id": "device_1", "date": "2026-04-19", "total": 52, "fp": 4, "fp_rate": 0.077}, {"device_id": "device_1", "date": "2026-04-20", "total": 251, "fp": 8, "fp_rate": 0.032}, {"device_id": "device_1", "date": "2026-04-21", "total": 167, "fp": 17, "fp_rate": 0.102}, {"device_id": "device_1", "date": "2026-04-22", "total": 69, "fp": 4, "fp_rate": 0.058}, {"device_id": "device_1", "date": "2026-04-23", "total": 77, "fp": 8, "fp_rate": 0.104}, {"device_id": "device_1", "date": "2026-04-24", "total": 45, "fp": 6, "fp_rate": 0.133}, {"device_id": "device_1", "date": "2026-04-25", "total": 141, "fp": 10, "fp_rate": 0.071}, {"device_id": "device_1", "date": "2026-04-26", "total": 169, "fp": 12, "fp_rate": 0.071}, {"device_id": "device_1", "date": "2026-04-27", "total": 157, "fp": 15, "fp_rate": 0.096}, {"device_id": "device_1", "date": "2026-04-28", "total": 132, "fp": 11, "fp_rate": 0.083}, {"device_id": "device_1", "date": "2026-04-29", "total": 137, "fp": 9, "fp_rate": 0.066}, {"device_id": "device_1", "date": "2026-04-30", "total": 144, "fp": 5, "fp_rate": 0.035}, {"device_id": "device_10", "date": "2026-04-01", "total": 15, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-02", "total": 73, "fp": 6, "fp_rate": 0.082}, {"device_id": "device_10", "date": "2026-04-03", "total": 138, "fp": 12, "fp_rate": 0.087}, {"device_id": "device_10", "date": "2026-04-04", "total": 31, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-05", "total": 131, "fp": 4, "fp_rate": 0.031}, {"device_id": "device_10", "date": "2026-04-06", "total": 91, "fp": 4, "fp_rate": 0.044}, {"device_id": "device_10", "date": "2026-04-07", "total": 115, "fp": 4, "fp_rate": 0.035}, {"device_id": "device_10", "date": "2026-04-08", "total": 70, "fp": 5, "fp_rate": 0.071}, {"device_id": "device_10", "date": "2026-04-09", "total": 95, "fp": 5, "fp_rate": 0.053}, {"device_id": "device_10", "date": "2026-04-10", "total": 134, "fp": 8, "fp_rate": 0.06}, {"device_id": "device_10", "date": "2026-04-11", "total": 66, "fp": 5, "fp_rate": 0.076}, {"device_id": "device_10", "date": "2026-04-12", "total": 255, "fp": 21, "fp_rate": 0.082}, {"device_id": "device_10", "date": "2026-04-13", "total": 214, "fp": 16, "fp_rate": 0.075}, {"device_id": "device_10", "date": "2026-04-14", "total": 106, "fp": 10, "fp_rate": 0.094}, {"device_id": "device_10", "date": "2026-04-15", "total": 151, "fp": 6, "fp_rate": 0.04}, {"device_id": "device_10", "date": "2026-04-16", "total": 104, "fp": 3, "fp_rate": 0.029}, {"device_id": "device_10", "date": "2026-04-17", "total": 31, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-18", "total": 89, "fp": 4, "fp_rate": 0.045}, {"device_id": "device_10", "date": "2026-04-19", "total": 62, "fp": 4, "fp_rate": 0.065}, {"device_id": "device_10", "date": "2026-04-20", "total": 271, "fp": 15, "fp_rate": 0.055}, {"device_id": "device_10", "date": "2026-04-21", "total": 182, "fp": 13, "fp_rate": 0.071}, {"device_id": "device_10", "date": "2026-04-22", "total": 72, "fp": 5, "fp_rate": 0.069}, {"device_id": "device_10", "date": "2026-04-23", "total": 87, "fp": 8, "fp_rate": 0.092}, {"device_id": "device_10", "date": "2026-04-24", "total": 41, "fp": 1, "fp_rate": 0.024}, {"device_id": "device_10", "date": "2026-04-25", "total": 157, "fp": 13, "fp_rate": 0.083}, {"device_id": "device_10", "date": "2026-04-26", "total": 181, "fp": 12, "fp_rate": 0.066}, {"device_id": "device_10", "date": "2026-04-27", "total": 149, "fp": 12, "fp_rate": 0.081}, {"device_id": "device_10", "date": "2026-04-28", "total": 136, "fp": 6, "fp_rate": 0.044}, {"device_id": "device_10", "date": "2026-04-29", "total": 139, "fp": 8, "fp_rate": 0.058}, {"device_id": "device_10", "date": "2026-04-30", "total": 143, "fp": 10, "fp_rate": 0.07}, {"device_id": "device_11", "date": "2026-04-01", "total": 12, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_11", "date": "2026-04-02", "total": 71, "fp": 8, "fp_rate": 0.113}, {"device_id": "device_11", "date": "2026-04-03", "total": 126, "fp": 8, "fp_rate": 0.063}, {"device_id": "device_11", "date": "2026-04-04", "total": 26, "fp": 3, "fp_rate": 0.115}, {"device_id": "device_11", "date": "2026-04-05", "total": 128, "fp": 11, "fp_rate": 0.086}, {"device_id": "device_11", "date": "2026-04-06", "total": 79, "fp": 7, "fp_rate": 0.089}, {"device_id": "device_11", "date": "2026-04-07", "total": 109, "fp": 8, "fp_rate": 0.073}, {"device_id": "device_11", "date": "2026-04-08", "total": 59, "fp": 6, "fp_rate": 0.102}, {"device_id": "device_11", "date": "2026-04-09", "total": 73, "fp": 9, "fp_rate": 0.123}, {"device_id": "device_11", "date": "2026-04-10", "total": 118, "fp": 13, "fp_rate": 0.11}, {"device_id": "device_11", "date": "2026-04-11", "total": 60, "fp": 4, "fp_rate": 0.067}, {"device_id": "device_11", "date": "2026-04-12", "total": 241, "fp": 25, "fp_rate": 0.104}, {"device_id": "device_11", "date": "2026-04-13", "total": 187, "fp": 16, "fp_rate": 0.086}, {"device_id": "device_11", "date": "2026-04-14", "total": 98, "fp": 13, "fp_rate": 0.133}, {"device_id": "device_11", "date": "2026-04-15", "total": 142, "fp": 19, "fp_rate": 0.134}, {"device_id": "device_11", "date": "2026-04-16", "total": 85, "fp": 5, "fp_rate": 0.059}, {"device_id": "device_11", "date": "2026-04-17", "total": 24, "fp": 3, "fp_rate": 0.125}, {"device_id": "device_11", "date": "2026-04-18", "total": 80, "fp": 6, "fp_rate": 0.075}, {"device_id": "device_11", "date": "2026-04-19", "total": 53, "fp": 5, "fp_rate": 0.094}, {"device_id": "device_11", "date": "2026-04-20", "total": 238, "fp": 16, "fp_rate": 0.067}, {"device_id": "device_11", "date": "2026-04-21", "total": 167, "fp": 22, "fp_rate": 0.132}, {"device_id": "device_11", "date": "2026-04-22", "total": 55, "fp": 7, "fp_rate": 0.127}, {"device_id": "device_11", "date": "2026-04-23", "total": 69, "fp": 4, "fp_rate": 0.058}, {"device_id": "device_11", "date": "2026-04-24", "total": 46, "fp": 5, "fp_rate": 0.109}, {"device_id": "device_11", "date": "2026-04-25", "total": 128, "fp": 13, "fp_rate": 0.102}, {"device_id": "device_11", "date": "2026-04-26", "total": 155, "fp": 16, "fp_rate": 0.103}, {"device_id": "device_11", "date": "2026-04-27", "total": 140, "fp": 17, "fp_rate": 0.121}, {"device_id": "device_11", "date": "2026-04-28", "total": 122, "fp": 13, "fp_rate": 0.107}, {"device_id": "device_11", "date": "2026-04-29", "total": 116, "fp": 14, "fp_rate": 0.121}, {"device_id": "device_11", "date": "2026-04-30", "total": 132, "fp": 7, "fp_rate": 0.053}, {"device_id": "device_12", "date": "2026-04-01", "total": 14, "fp": 2, "fp_rate": 0.143}, {"device_id": "device_12", "date": "2026-04-02", "total": 80, "fp": 7, "fp_rate": 0.088}, {"device_id": "device_12", "date": "2026-04-03", "total": 143, "fp": 10, "fp_rate": 0.07}, {"device_id": "device_12", "date": "2026-04-04", "total": 35, "fp": 2, "fp_rate": 0.057}, {"device_id": "device_12", "date": "2026-04-05", "total": 145, "fp": 17, "fp_rate": 0.117}, {"device_id": "device_12", "date": "2026-04-06", "total": 92, "fp": 7, "fp_rate": 0.076}, {"device_id": "device_12", "date": "2026-04-07", "total": 113, "fp": 9, "fp_rate": 0.08}, {"device_id": "device_12", "date": "2026-04-08", "total": 73, "fp": 2, "fp_rate": 0.027}, {"device_id": "device_12", "date": "2026-04-09", "total": 107, "fp": 8, "fp_rate": 0.075}, {"device_id": "device_12", "date": "2026-04-10", "total": 148, "fp": 9, "fp_rate": 0.061}, {"device_id": "device_12", "date": "2026-04-11", "total": 69, "fp": 1, "fp_rate": 0.014}, {"device_id": "device_12", "date": "2026-04-12", "total": 281, "fp": 20, "fp_rate": 0.071}, {"device_id": "device_12", "date": "2026-04-13", "total": 216, "fp": 18, "fp_rate": 0.083}, {"device_id": "device_12", "date": "2026-04-14", "total": 117, "fp": 6, "fp_rate": 0.051}, {"device_id": "device_12", "date": "2026-04-15", "total": 167, "fp": 7, "fp_rate": 0.042}, {"device_id": "device_12", "date": "2026-04-16", "total": 103, "fp": 13, "fp_rate": 0.126}, {"device_id": "device_12", "date": "2026-04-17", "total": 29, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_12", "date": "2026-04-18", "total": 100, "fp": 4, "fp_rate": 0.04}, {"device_id": "device_12", "date": "2026-04-19", "total": 61, "fp": 1, "fp_rate": 0.016}, {"device_id": "device_12", "date": "2026-04-20", "total": 278, "fp": 22, "fp_rate": 0.079}, {"device_id": "device_12", "date": "2026-04-21", "total": 190, "fp": 18, "fp_rate": 0.095}, {"device_id": "device_12", "date": "2026-04-22", "total": 70, "fp": 5, "fp_rate": 0.071}, {"device_id": "device_12", "date": "2026-04-23", "total": 88, "fp": 8, "fp_rate": 0.091}, {"device_id": "device_12", "date": "2026-04-24", "total": 59, "fp": 4, "fp_rate": 0.068}, {"device_id": "device_12", "date": "2026-04-25", "total": 153, "fp": 15, "fp_rate": 0.098}, {"device_id": "device_12", "date": "2026-04-26", "total": 180, "fp": 12, "fp_rate": 0.067}, {"device_id": "device_12", "date": "2026-04-27", "total": 162, "fp": 8, "fp_rate": 0.049}, {"device_id": "device_12", "date": "2026-04-28", "total": 147, "fp": 9, "fp_rate": 0.061}, {"device_id": "device_12", "date": "2026-04-29", "total": 142, "fp": 6, "fp_rate": 0.042}, {"device_id": "device_12", "date": "2026-04-30", "total": 159, "fp": 12, "fp_rate": 0.075}, {"device_id": "device_13", "date": "2026-04-01", "total": 10, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_13", "date": "2026-04-02", "total": 80, "fp": 5, "fp_rate": 0.062}, {"device_id": "device_13", "date": "2026-04-03", "total": 128, "fp": 9, "fp_rate": 0.07}, {"device_id": "device_13", "date": "2026-04-04", "total": 34, "fp": 2, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-05", "total": 137, "fp": 5, "fp_rate": 0.036}, {"device_id": "device_13", "date": "2026-04-06", "total": 93, "fp": 5, "fp_rate": 0.054}, {"device_id": "device_13", "date": "2026-04-07", "total": 111, "fp": 7, "fp_rate": 0.063}, {"device_id": "device_13", "date": "2026-04-08", "total": 63, "fp": 5, "fp_rate": 0.079}, {"device_id": "device_13", "date": "2026-04-09", "total": 102, "fp": 6, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-10", "total": 142, "fp": 7, "fp_rate": 0.049}, {"device_id": "device_13", "date": "2026-04-11", "total": 61, "fp": 5, "fp_rate": 0.082}, {"device_id": "device_13", "date": "2026-04-12", "total": 281, "fp": 12, "fp_rate": 0.043}, {"device_id": "device_13", "date": "2026-04-13", "total": 221, "fp": 12, "fp_rate": 0.054}, {"device_id": "device_13", "date": "2026-04-14", "total": 105, "fp": 7, "fp_rate": 0.067}, {"device_id": "device_13", "date": "2026-04-15", "total": 165, "fp": 10, "fp_rate": 0.061}, {"device_id": "device_13", "date": "2026-04-16", "total": 105, "fp": 10, "fp_rate": 0.095}, {"device_id": "device_13", "date": "2026-04-17", "total": 32, "fp": 2, "fp_rate": 0.062}, {"device_id": "device_13", "date": "2026-04-18", "total": 93, "fp": 6, "fp_rate": 0.065}, {"device_id": "device_13", "date": "2026-04-19", "total": 68, "fp": 3, "fp_rate": 0.044}, {"device_id": "device_13", "date": "2026-04-20", "total": 279, "fp": 21, "fp_rate": 0.075}, {"device_id": "device_13", "date": "2026-04-21", "total": 170, "fp": 10, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-22", "total": 77, "fp": 7, "fp_rate": 0.091}, {"device_id": "device_13", "date": "2026-04-23", "total": 76, "fp": 4, "fp_rate": 0.053}, {"device_id": "device_13", "date": "2026-04-24", "total": 61, "fp": 5, "fp_rate": 0.082}, {"device_id": "device_13", "date": "2026-04-25", "total": 154, "fp": 9, "fp_rate": 0.058}, {"device_id": "device_13", "date": "2026-04-26", "total": 179, "fp": 12, "fp_rate": 0.067}, {"device_id": "device_13", "date": "2026-04-27", "total": 167, "fp": 8, "fp_rate": 0.048}, {"device_id": "device_13", "date": "2026-04-28", "total": 150, "fp": 3, "fp_rate": 0.02}, {"device_id": "device_13", "date": "2026-04-29", "total": 137, "fp": 9, "fp_rate": 0.066}, {"device_id": "device_13", "date": "2026-04-30", "total": 147, "fp": 16, "fp_rate": 0.109}, {"device_id": "device_14", "date": "2026-04-01", "total": 20, "fp": 3, "fp_rate": 0.15}, {"device_id": "device_14", "date": "2026-04-02", "total": 71, "fp": 4, "fp_rate": 0.056}, {"device_id": "device_14", "date": "2026-04-03", "total": 119, "fp": 4, "fp_rate": 0.034}, {"device_id": "device_14", "date": "2026-04-04", "total": 28, "fp": 1, "fp_rate": 0.036}, {"device_id": "device_14", "date": "2026-04-05", "total": 131, "fp": 7, "fp_rate": 0.053}, {"device_id": "device_14", "date": "2026-04-06", "total": 80, "fp": 5, "fp_rate": 0.062}, {"device_id": "device_14", "date": "2026-04-07", "total": 112, "fp": 8, "fp_rate": 0.071}, {"device_id": "device_14", "date": "2026-04-08", "total": 65, "fp": 2, "fp_rate": 0.031}, {"device_id": "device_14", "date": "2026-04-09", "total": 90, "fp": 6, "fp_rate": 0.067}, {"device_id": "device_14", "date": "2026-04-10", "total": 126, "fp": 8, "fp_rate": 0.063}, {"device_id": "device_14", "date": "2026-04-11", "total": 58, "fp": 2, "fp_rate": 0.034}, {"device_id": "device_14", "date": "2026-04-12", "total": 250, "fp": 14, "fp_rate": 0.056}, {"device_id": "device_14", "date": "2026-04-13", "total": 202, "fp": 10, "fp_rate": 0.05}, {"device_id": "device_14", "date": "2026-04-14", "total": 98, "fp": 3, "fp_rate": 0.031}, {"device_id": "device_14", "date": "2026-04-15", "total": 135, "fp": 13, "fp_rate": 0.096}, {"device_id": "device_14", "date": "2026-04-16", "total": 91, "fp": 6, "fp_rate": 0.066}, {"device_id": "device_14", "date": "2026-04-17", "total": 22, "fp": 3, "fp_rate": 0.136}, {"device_id": "device_14", "date": "2026-04-18", "total": 93, "fp": 5, "fp_rate": 0.054}, {"device_id": "device_14", "date": "2026-04-19", "total": 49, "fp": 4, "fp_rate": 0.082}, {"device_id": "device_14", "date": "2026-04-20", "total": 251, "fp": 13, "fp_rate": 0.052}, {"device_id": "device_14", "date": "2026-04-21", "total": 168, "fp": 12, "fp_rate": 0.071}, {"device_id": "device_14", "date": "2026-04-22", "total": 67, "fp": 4, "fp_rate": 0.06}, {"device_id": "device_14", "date": "2026-04-23", "total": 77, "fp": 4, "fp_rate": 0.052}, {"device_id": "device_14", "date": "2026-04-24", "total": 37, "fp": 2, "fp_rate": 0.054}, {"device_id": "device_14", "date": "2026-04-25", "total": 132, "fp": 3, "fp_rate": 0.023}, {"device_id": "device_14", "date": "2026-04-26", "total": 159, "fp": 14, "fp_rate": 0.088}, {"device_id": "device_14", "date": "2026-04-27", "total": 152, "fp": 12, "fp_rate": 0.079}, {"device_id": "device_14", "date": "2026-04-28", "total": 124, "fp": 5, "fp_rate": 0.04}, {"device_id": "device_14", "date": "2026-04-29", "total": 123, "fp": 6, "fp_rate": 0.049}, {"device_id": "device_14", "date": "2026-04-30", "total": 131, "fp": 7, "fp_rate": 0.053}, {"device_id": "device_15", "date": "2026-04-01", "total": 14, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_15", "date": "2026-04-02", "total": 67, "fp": 5, "fp_rate": 0.075}, {"device_id": "device_15", "date": "2026-04-03", "total": 119, "fp": 10, "fp_rate": 0.084}, {"device_id": "device_15", "date": "2026-04-04", "total": 34, "fp": 3, "fp_rate": 0.088}, {"device_id": "device_15", "date": "2026-04-05", "total": 136, "fp": 9, "fp_rate": 0.066}, {"device_id": "device_15", "date": "2026-04-06", "total": 80, "fp": 5, "fp_rate": 0.062}, {"device_id": "device_15", "date": "2026-04-07", "total": 113, "fp": 8, "fp_rate": 0.071}, {"device_id": "device_15", "date": "2026-04-08", "total": 62, "fp": 5, "fp_rate": 0.081}, {"device_id": "device_15", "date": "2026-04-09", "total": 88, "fp": 2, "fp_rate": 0.023}, {"device_id": "device_15", "date": "2026-04-10", "total": 115, "fp": 8, "fp_rate": 0.07}, {"device_id": "device_15", "date": "2026-04-11", "total": 57, "fp": 2, "fp_rate": 0.035}, {"device_id": "device_15", "date": "2026-04-12", "total": 251, "fp": 13, "fp_rate": 0.052}, {"device_id": "device_15", "date": "2026-04-13", "total": 196, "fp": 4, "fp_rate": 0.02}, {"device_id": "device_15", "date": "2026-04-14", "total": 99, "fp": 11, "fp_rate": 0.111}, {"device_id": "device_15", "date": "2026-04-15", "total": 138, "fp": 9, "fp_rate": 0.065}, {"device_id": "device_15", "date": "2026-04-16", "total": 92, "fp": 5, "fp_rate": 0.054}, {"device_id": "device_15", "date": "2026-04-17", "total": 20, "fp": 2, "fp_rate": 0.1}, {"device_id": "device_15", "date": "2026-04-18", "total": 91, "fp": 5, "fp_rate": 0.055}, {"device_id": "device_15", "date": "2026-04-19", "total": 56, "fp": 5, "fp_rate": 0.089}, {"device_id": "device_15", "date": "2026-04-20", "total": 255, "fp": 18, "fp_rate": 0.071}, {"device_id": "device_15", "date": "2026-04-21", "total": 167, "fp": 8, "fp_rate": 0.048}, {"device_id": "device_15", "date": "2026-04-22", "total": 71, "fp": 6, "fp_rate": 0.085}, {"device_id": "device_15", "date": "2026-04-23", "total": 81, "fp": 6, "fp_rate": 0.074}, {"device_id": "device_15", "date": "2026-04-24", "total": 49, "fp": 1, "fp_rate": 0.02}, {"device_id": "device_15", "date": "2026-04-25", "total": 147, "fp": 10, "fp_rate": 0.068}, {"device_id": "device_15", "date": "2026-04-26", "total": 156, "fp": 13, "fp_rate": 0.083}, {"device_id": "device_15", "date": "2026-04-27", "total": 150, "fp": 10, "fp_rate": 0.067}, {"device_id": "device_15", "date": "2026-04-28", "total": 132, "fp": 8, "fp_rate": 0.061}, {"device_id": "device_15", "date": "2026-04-29", "total": 134, "fp": 9, "fp_rate": 0.067}, {"device_id": "device_15", "date": "2026-04-30", "total": 139, "fp": 12, "fp_rate": 0.086}, {"device_id": "device_2", "date": "2026-04-01", "total": 18, "fp": 2, "fp_rate": 0.111}, {"device_id": "device_2", "date": "2026-04-02", "total": 71, "fp": 3, "fp_rate": 0.042}, {"device_id": "device_2", "date": "2026-04-03", "total": 132, "fp": 9, "fp_rate": 0.068}, {"device_id": "device_2", "date": "2026-04-04", "total": 34, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_2", "date": "2026-04-05", "total": 142, "fp": 9, "fp_rate": 0.063}, {"device_id": "device_2", "date": "2026-04-06", "total": 96, "fp": 2, "fp_rate": 0.021}, {"device_id": "device_2", "date": "2026-04-07", "total": 121, "fp": 7, "fp_rate": 0.058}, {"device_id": "device_2", "date": "2026-04-08", "total": 65, "fp": 2, "fp_rate": 0.031}, {"device_id": "device_2", "date": "2026-04-09", "total": 103, "fp": 3, "fp_rate": 0.029}, {"device_id": "device_2", "date": "2026-04-10", "total": 143, "fp": 4, "fp_rate": 0.028}, {"device_id": "device_2", "date": "2026-04-11", "total": 74, "fp": 2, "fp_rate": 0.027}, {"device_id": "device_2", "date": "2026-04-12", "total": 277, "fp": 13, "fp_rate": 0.047}, {"device_id": "device_2", "date": "2026-04-13", "total": 226, "fp": 13, "fp_rate": 0.058}, {"device_id": "device_2", "date": "2026-04-14", "total": 109, "fp": 5, "fp_rate": 0.046}, {"device_id": "device_2", "date": "2026-04-15", "total": 169, "fp": 11, "fp_rate": 0.065}, {"device_id": "device_2", "date": "2026-04-16", "total": 98, "fp": 3, "fp_rate": 0.031}, {"device_id": "device_2", "date": "2026-04-17", "total": 30, "fp": 1, "fp_rate": 0.033}, {"device_id": "device_2", "date": "2026-04-18", "total": 101, "fp": 6, "fp_rate": 0.059}, {"device_id": "device_2", "date": "2026-04-19", "total": 66, "fp": 7, "fp_rate": 0.106}, {"device_id": "device_2", "date": "2026-04-20", "total": 273, "fp": 21, "fp_rate": 0.077}, {"device_id": "device_2", "date": "2026-04-21", "total": 196, "fp": 16, "fp_rate": 0.082}, {"device_id": "device_2", "date": "2026-04-22", "total": 68, "fp": 3, "fp_rate": 0.044}, {"device_id": "device_2", "date": "2026-04-23", "total": 84, "fp": 6, "fp_rate": 0.071}, {"device_id": "device_2", "date": "2026-04-24", "total": 46, "fp": 4, "fp_rate": 0.087}, {"device_id": "device_2", "date": "2026-04-25", "total": 162, "fp": 9, "fp_rate": 0.056}, {"device_id": "device_2", "date": "2026-04-26", "total": 180, "fp": 11, "fp_rate": 0.061}, {"device_id": "device_2", "date": "2026-04-27", "total": 168, "fp": 10, "fp_rate": 0.06}, {"device_id": "device_2", "date": "2026-04-28", "total": 145, "fp": 5, "fp_rate": 0.034}, {"device_id": "device_2", "date": "2026-04-29", "total": 147, "fp": 7, "fp_rate": 0.048}, {"device_id": "device_2", "date": "2026-04-30", "total": 151, "fp": 10, "fp_rate": 0.066}, {"device_id": "device_3", "date": "2026-04-01", "total": 6, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_3", "date": "2026-04-02", "total": 51, "fp": 9, "fp_rate": 0.176}, {"device_id": "device_3", "date": "2026-04-03", "total": 73, "fp": 7, "fp_rate": 0.096}, {"device_id": "device_3", "date": "2026-04-04", "total": 18, "fp": 1, "fp_rate": 0.056}, {"device_id": "device_3", "date": "2026-04-05", "total": 85, "fp": 8, "fp_rate": 0.094}, {"device_id": "device_3", "date": "2026-04-06", "total": 50, "fp": 8, "fp_rate": 0.16}, {"device_id": "device_3", "date": "2026-04-07", "total": 65, "fp": 8, "fp_rate": 0.123}, {"device_id": "device_3", "date": "2026-04-08", "total": 40, "fp": 6, "fp_rate": 0.15}, {"device_id": "device_3", "date": "2026-04-09", "total": 49, "fp": 5, "fp_rate": 0.102}, {"device_id": "device_3", "date": "2026-04-10", "total": 83, "fp": 11, "fp_rate": 0.133}, {"device_id": "device_3", "date": "2026-04-11", "total": 37, "fp": 7, "fp_rate": 0.189}, {"device_id": "device_3", "date": "2026-04-12", "total": 153, "fp": 23, "fp_rate": 0.15}, {"device_id": "device_3", "date": "2026-04-13", "total": 131, "fp": 22, "fp_rate": 0.168}, {"device_id": "device_3", "date": "2026-04-14", "total": 58, "fp": 10, "fp_rate": 0.172}, {"device_id": "device_3", "date": "2026-04-15", "total": 94, "fp": 16, "fp_rate": 0.17}, {"device_id": "device_3", "date": "2026-04-16", "total": 55, "fp": 6, "fp_rate": 0.109}, {"device_id": "device_3", "date": "2026-04-17", "total": 17, "fp": 2, "fp_rate": 0.118}, {"device_id": "device_3", "date": "2026-04-18", "total": 61, "fp": 5, "fp_rate": 0.082}, {"device_id": "device_3", "date": "2026-04-19", "total": 34, "fp": 4, "fp_rate": 0.118}, {"device_id": "device_3", "date": "2026-04-20", "total": 146, "fp": 25, "fp_rate": 0.171}, {"device_id": "device_3", "date": "2026-04-21", "total": 106, "fp": 10, "fp_rate": 0.094}, {"device_id": "device_3", "date": "2026-04-22", "total": 41, "fp": 6, "fp_rate": 0.146}, {"device_id": "device_3", "date": "2026-04-23", "total": 47, "fp": 7, "fp_rate": 0.149}, {"device_id": "device_3", "date": "2026-04-24", "total": 31, "fp": 6, "fp_rate": 0.194}, {"device_id": "device_3", "date": "2026-04-25", "total": 92, "fp": 11, "fp_rate": 0.12}, {"device_id": "device_3", "date": "2026-04-26", "total": 105, "fp": 19, "fp_rate": 0.181}, {"device_id": "device_3", "date": "2026-04-27", "total": 92, "fp": 17, "fp_rate": 0.185}, {"device_id": "device_3", "date": "2026-04-28", "total": 80, "fp": 13, "fp_rate": 0.162}, {"device_id": "device_3", "date": "2026-04-29", "total": 94, "fp": 13, "fp_rate": 0.138}, {"device_id": "device_3", "date": "2026-04-30", "total": 95, "fp": 16, "fp_rate": 0.168}, {"device_id": "device_4", "date": "2026-04-01", "total": 21, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_4", "date": "2026-04-02", "total": 70, "fp": 6, "fp_rate": 0.086}, {"device_id": "device_4", "date": "2026-04-03", "total": 130, "fp": 9, "fp_rate": 0.069}, {"device_id": "device_4", "date": "2026-04-04", "total": 30, "fp": 1, "fp_rate": 0.033}, {"device_id": "device_4", "date": "2026-04-05", "total": 147, "fp": 6, "fp_rate": 0.041}, {"device_id": "device_4", "date": "2026-04-06", "total": 89, "fp": 9, "fp_rate": 0.101}, {"device_id": "device_4", "date": "2026-04-07", "total": 114, "fp": 5, "fp_rate": 0.044}, {"device_id": "device_4", "date": "2026-04-08", "total": 56, "fp": 7, "fp_rate": 0.125}, {"device_id": "device_4", "date": "2026-04-09", "total": 95, "fp": 4, "fp_rate": 0.042}, {"device_id": "device_4", "date": "2026-04-10", "total": 140, "fp": 18, "fp_rate": 0.129}, {"device_id": "device_4", "date": "2026-04-11", "total": 67, "fp": 4, "fp_rate": 0.06}, {"device_id": "device_4", "date": "2026-04-12", "total": 263, "fp": 14, "fp_rate": 0.053}, {"device_id": "device_4", "date": "2026-04-13", "total": 208, "fp": 11, "fp_rate": 0.053}, {"device_id": "device_4", "date": "2026-04-14", "total": 103, "fp": 6, "fp_rate": 0.058}, {"device_id": "device_4", "date": "2026-04-15", "total": 161, "fp": 10, "fp_rate": 0.062}, {"device_id": "device_4", "date": "2026-04-16", "total": 97, "fp": 8, "fp_rate": 0.082}, {"device_id": "device_4", "date": "2026-04-17", "total": 30, "fp": 2, "fp_rate": 0.067}, {"device_id": "device_4", "date": "2026-04-18", "total": 100, "fp": 6, "fp_rate": 0.06}, {"device_id": "device_4", "date": "2026-04-19", "total": 53, "fp": 7, "fp_rate": 0.132}, {"device_id": "device_4", "date": "2026-04-20", "total": 269, "fp": 17, "fp_rate": 0.063}, {"device_id": "device_4", "date": "2026-04-21", "total": 171, "fp": 14, "fp_rate": 0.082}, {"device_id": "device_4", "date": "2026-04-22", "total": 75, "fp": 3, "fp_rate": 0.04}, {"device_id": "device_4", "date": "2026-04-23", "total": 85, "fp": 4, "fp_rate": 0.047}, {"device_id": "device_4", "date": "2026-04-24", "total": 51, "fp": 4, "fp_rate": 0.078}, {"device_id": "device_4", "date": "2026-04-25", "total": 144, "fp": 9, "fp_rate": 0.062}, {"device_id": "device_4", "date": "2026-04-26", "total": 177, "fp": 14, "fp_rate": 0.079}, {"device_id": "device_4", "date": "2026-04-27", "total": 155, "fp": 10, "fp_rate": 0.065}, {"device_id": "device_4", "date": "2026-04-28", "total": 141, "fp": 12, "fp_rate": 0.085}, {"device_id": "device_4", "date": "2026-04-29", "total": 131, "fp": 10, "fp_rate": 0.076}, {"device_id": "device_4", "date": "2026-04-30", "total": 141, "fp": 8, "fp_rate": 0.057}, {"device_id": "device_5", "date": "2026-04-01", "total": 21, "fp": 1, "fp_rate": 0.048}, {"device_id": "device_5", "date": "2026-04-02", "total": 65, "fp": 4, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-03", "total": 128, "fp": 13, "fp_rate": 0.102}, {"device_id": "device_5", "date": "2026-04-04", "total": 34, "fp": 1, "fp_rate": 0.029}, {"device_id": "device_5", "date": "2026-04-05", "total": 126, "fp": 10, "fp_rate": 0.079}, {"device_id": "device_5", "date": "2026-04-06", "total": 88, "fp": 2, "fp_rate": 0.023}, {"device_id": "device_5", "date": "2026-04-07", "total": 110, "fp": 4, "fp_rate": 0.036}, {"device_id": "device_5", "date": "2026-04-08", "total": 54, "fp": 2, "fp_rate": 0.037}, {"device_id": "device_5", "date": "2026-04-09", "total": 94, "fp": 7, "fp_rate": 0.074}, {"device_id": "device_5", "date": "2026-04-10", "total": 127, "fp": 10, "fp_rate": 0.079}, {"device_id": "device_5", "date": "2026-04-11", "total": 56, "fp": 8, "fp_rate": 0.143}, {"device_id": "device_5", "date": "2026-04-12", "total": 254, "fp": 10, "fp_rate": 0.039}, {"device_id": "device_5", "date": "2026-04-13", "total": 198, "fp": 5, "fp_rate": 0.025}, {"device_id": "device_5", "date": "2026-04-14", "total": 86, "fp": 8, "fp_rate": 0.093}, {"device_id": "device_5", "date": "2026-04-15", "total": 122, "fp": 7, "fp_rate": 0.057}, {"device_id": "device_5", "date": "2026-04-16", "total": 93, "fp": 10, "fp_rate": 0.108}, {"device_id": "device_5", "date": "2026-04-17", "total": 23, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_5", "date": "2026-04-18", "total": 83, "fp": 6, "fp_rate": 0.072}, {"device_id": "device_5", "date": "2026-04-19", "total": 47, "fp": 1, "fp_rate": 0.021}, {"device_id": "device_5", "date": "2026-04-20", "total": 244, "fp": 16, "fp_rate": 0.066}, {"device_id": "device_5", "date": "2026-04-21", "total": 162, "fp": 8, "fp_rate": 0.049}, {"device_id": "device_5", "date": "2026-04-22", "total": 62, "fp": 3, "fp_rate": 0.048}, {"device_id": "device_5", "date": "2026-04-23", "total": 79, "fp": 3, "fp_rate": 0.038}, {"device_id": "device_5", "date": "2026-04-24", "total": 47, "fp": 3, "fp_rate": 0.064}, {"device_id": "device_5", "date": "2026-04-25", "total": 131, "fp": 4, "fp_rate": 0.031}, {"device_id": "device_5", "date": "2026-04-26", "total": 155, "fp": 10, "fp_rate": 0.065}, {"device_id": "device_5", "date": "2026-04-27", "total": 145, "fp": 9, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-28", "total": 130, "fp": 12, "fp_rate": 0.092}, {"device_id": "device_5", "date": "2026-04-29", "total": 128, "fp": 8, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-30", "total": 132, "fp": 13, "fp_rate": 0.098}, {"device_id": "device_6", "date": "2026-04-01", "total": 11, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-02", "total": 77, "fp": 7, "fp_rate": 0.091}, {"device_id": "device_6", "date": "2026-04-03", "total": 115, "fp": 9, "fp_rate": 0.078}, {"device_id": "device_6", "date": "2026-04-04", "total": 29, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-05", "total": 136, "fp": 5, "fp_rate": 0.037}, {"device_id": "device_6", "date": "2026-04-06", "total": 82, "fp": 9, "fp_rate": 0.11}, {"device_id": "device_6", "date": "2026-04-07", "total": 105, "fp": 7, "fp_rate": 0.067}, {"device_id": "device_6", "date": "2026-04-08", "total": 60, "fp": 6, "fp_rate": 0.1}, {"device_id": "device_6", "date": "2026-04-09", "total": 99, "fp": 4, "fp_rate": 0.04}, {"device_id": "device_6", "date": "2026-04-10", "total": 120, "fp": 10, "fp_rate": 0.083}, {"device_id": "device_6", "date": "2026-04-11", "total": 55, "fp": 3, "fp_rate": 0.055}, {"device_id": "device_6", "date": "2026-04-12", "total": 244, "fp": 20, "fp_rate": 0.082}, {"device_id": "device_6", "date": "2026-04-13", "total": 204, "fp": 8, "fp_rate": 0.039}, {"device_id": "device_6", "date": "2026-04-14", "total": 85, "fp": 5, "fp_rate": 0.059}, {"device_id": "device_6", "date": "2026-04-15", "total": 147, "fp": 7, "fp_rate": 0.048}, {"device_id": "device_6", "date": "2026-04-16", "total": 92, "fp": 6, "fp_rate": 0.065}, {"device_id": "device_6", "date": "2026-04-17", "total": 22, "fp": 1, "fp_rate": 0.045}, {"device_id": "device_6", "date": "2026-04-18", "total": 85, "fp": 8, "fp_rate": 0.094}, {"device_id": "device_6", "date": "2026-04-19", "total": 43, "fp": 2, "fp_rate": 0.047}, {"device_id": "device_6", "date": "2026-04-20", "total": 237, "fp": 19, "fp_rate": 0.08}, {"device_id": "device_6", "date": "2026-04-21", "total": 166, "fp": 8, "fp_rate": 0.048}, {"device_id": "device_6", "date": "2026-04-22", "total": 66, "fp": 3, "fp_rate": 0.045}, {"device_id": "device_6", "date": "2026-04-23", "total": 69, "fp": 2, "fp_rate": 0.029}, {"device_id": "device_6", "date": "2026-04-24", "total": 36, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-25", "total": 140, "fp": 8, "fp_rate": 0.057}, {"device_id": "device_6", "date": "2026-04-26", "total": 171, "fp": 12, "fp_rate": 0.07}, {"device_id": "device_6", "date": "2026-04-27", "total": 140, "fp": 9, "fp_rate": 0.064}, {"device_id": "device_6", "date": "2026-04-28", "total": 128, "fp": 9, "fp_rate": 0.07}, {"device_id": "device_6", "date": "2026-04-29", "total": 131, "fp": 8, "fp_rate": 0.061}, {"device_id": "device_6", "date": "2026-04-30", "total": 132, "fp": 9, "fp_rate": 0.068}, {"device_id": "device_7", "date": "2026-04-01", "total": 7, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_7", "date": "2026-04-02", "total": 32, "fp": 4, "fp_rate": 0.125}, {"device_id": "device_7", "date": "2026-04-03", "total": 64, "fp": 11, "fp_rate": 0.172}, {"device_id": "device_7", "date": "2026-04-04", "total": 18, "fp": 2, "fp_rate": 0.111}, {"device_id": "device_7", "date": "2026-04-05", "total": 68, "fp": 11, "fp_rate": 0.162}, {"device_id": "device_7", "date": "2026-04-06", "total": 54, "fp": 10, "fp_rate": 0.185}, {"device_id": "device_7", "date": "2026-04-07", "total": 47, "fp": 8, "fp_rate": 0.17}, {"device_id": "device_7", "date": "2026-04-08", "total": 32, "fp": 5, "fp_rate": 0.156}, {"device_id": "device_7", "date": "2026-04-09", "total": 53, "fp": 11, "fp_rate": 0.208}, {"device_id": "device_7", "date": "2026-04-10", "total": 66, "fp": 11, "fp_rate": 0.167}, {"device_id": "device_7", "date": "2026-04-11", "total": 33, "fp": 7, "fp_rate": 0.212}, {"device_id": "device_7", "date": "2026-04-12", "total": 123, "fp": 18, "fp_rate": 0.146}, {"device_id": "device_7", "date": "2026-04-13", "total": 111, "fp": 16, "fp_rate": 0.144}, {"device_id": "device_7", "date": "2026-04-14", "total": 51, "fp": 7, "fp_rate": 0.137}, {"device_id": "device_7", "date": "2026-04-15", "total": 84, "fp": 19, "fp_rate": 0.226}, {"device_id": "device_7", "date": "2026-04-16", "total": 42, "fp": 7, "fp_rate": 0.167}, {"device_id": "device_7", "date": "2026-04-17", "total": 15, "fp": 5, "fp_rate": 0.333}, {"device_id": "device_7", "date": "2026-04-18", "total": 46, "fp": 12, "fp_rate": 0.261}, {"device_id": "device_7", "date": "2026-04-19", "total": 26, "fp": 6, "fp_rate": 0.231}, {"device_id": "device_7", "date": "2026-04-20", "total": 132, "fp": 21, "fp_rate": 0.159}, {"device_id": "device_7", "date": "2026-04-21", "total": 76, "fp": 10, "fp_rate": 0.132}, {"device_id": "device_7", "date": "2026-04-22", "total": 28, "fp": 6, "fp_rate": 0.214}, {"device_id": "device_7", "date": "2026-04-23", "total": 44, "fp": 9, "fp_rate": 0.205}, {"device_id": "device_7", "date": "2026-04-24", "total": 25, "fp": 5, "fp_rate": 0.2}, {"device_id": "device_7", "date": "2026-04-25", "total": 72, "fp": 9, "fp_rate": 0.125}, {"device_id": "device_7", "date": "2026-04-26", "total": 79, "fp": 14, "fp_rate": 0.177}, {"device_id": "device_7", "date": "2026-04-27", "total": 66, "fp": 10, "fp_rate": 0.152}, {"device_id": "device_7", "date": "2026-04-28", "total": 62, "fp": 11, "fp_rate": 0.177}, {"device_id": "device_7", "date": "2026-04-29", "total": 63, "fp": 14, "fp_rate": 0.222}, {"device_id": "device_7", "date": "2026-04-30", "total": 69, "fp": 14, "fp_rate": 0.203}, {"device_id": "device_8", "date": "2026-04-01", "total": 19, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_8", "date": "2026-04-02", "total": 80, "fp": 6, "fp_rate": 0.075}, {"device_id": "device_8", "date": "2026-04-03", "total": 132, "fp": 7, "fp_rate": 0.053}, {"device_id": "device_8", "date": "2026-04-04", "total": 34, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_8", "date": "2026-04-05", "total": 148, "fp": 4, "fp_rate": 0.027}, {"device_id": "device_8", "date": "2026-04-06", "total": 94, "fp": 5, "fp_rate": 0.053}, {"device_id": "device_8", "date": "2026-04-07", "total": 120, "fp": 8, "fp_rate": 0.067}, {"device_id": "device_8", "date": "2026-04-08", "total": 62, "fp": 4, "fp_rate": 0.065}, {"device_id": "device_8", "date": "2026-04-09", "total": 94, "fp": 3, "fp_rate": 0.032}, {"device_id": "device_8", "date": "2026-04-10", "total": 127, "fp": 12, "fp_rate": 0.094}, {"device_id": "device_8", "date": "2026-04-11", "total": 67, "fp": 1, "fp_rate": 0.015}, {"device_id": "device_8", "date": "2026-04-12", "total": 276, "fp": 24, "fp_rate": 0.087}, {"device_id": "device_8", "date": "2026-04-13", "total": 214, "fp": 14, "fp_rate": 0.065}, {"device_id": "device_8", "date": "2026-04-14", "total": 108, "fp": 9, "fp_rate": 0.083}, {"device_id": "device_8", "date": "2026-04-15", "total": 161, "fp": 15, "fp_rate": 0.093}, {"device_id": "device_8", "date": "2026-04-16", "total": 105, "fp": 8, "fp_rate": 0.076}, {"device_id": "device_8", "date": "2026-04-17", "total": 28, "fp": 1, "fp_rate": 0.036}, {"device_id": "device_8", "date": "2026-04-18", "total": 104, "fp": 6, "fp_rate": 0.058}, {"device_id": "device_8", "date": "2026-04-19", "total": 61, "fp": 7, "fp_rate": 0.115}, {"device_id": "device_8", "date": "2026-04-20", "total": 283, "fp": 14, "fp_rate": 0.049}, {"device_id": "device_8", "date": "2026-04-21", "total": 180, "fp": 11, "fp_rate": 0.061}, {"device_id": "device_8", "date": "2026-04-22", "total": 70, "fp": 3, "fp_rate": 0.043}, {"device_id": "device_8", "date": "2026-04-23", "total": 79, "fp": 4, "fp_rate": 0.051}, {"device_id": "device_8", "date": "2026-04-24", "total": 50, "fp": 3, "fp_rate": 0.06}, {"device_id": "device_8", "date": "2026-04-25", "total": 155, "fp": 16, "fp_rate": 0.103}, {"device_id": "device_8", "date": "2026-04-26", "total": 175, "fp": 9, "fp_rate": 0.051}, {"device_id": "device_8", "date": "2026-04-27", "total": 166, "fp": 19, "fp_rate": 0.114}, {"device_id": "device_8", "date": "2026-04-28", "total": 144, "fp": 9, "fp_rate": 0.062}, {"device_id": "device_8", "date": "2026-04-29", "total": 134, "fp": 8, "fp_rate": 0.06}, {"device_id": "device_8", "date": "2026-04-30", "total": 149, "fp": 11, "fp_rate": 0.074}, {"device_id": "device_9", "date": "2026-04-01", "total": 17, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_9", "date": "2026-04-02", "total": 71, "fp": 4, "fp_rate": 0.056}, {"device_id": "device_9", "date": "2026-04-03", "total": 129, "fp": 5, "fp_rate": 0.039}, {"device_id": "device_9", "date": "2026-04-04", "total": 34, "fp": 0, "fp_rate": 0.0}, {"device_id": "device_9", "date": "2026-04-05", "total": 129, "fp": 9, "fp_rate": 0.07}, {"device_id": "device_9", "date": "2026-04-06", "total": 87, "fp": 7, "fp_rate": 0.08}, {"device_id": "device_9", "date": "2026-04-07", "total": 115, "fp": 6, "fp_rate": 0.052}, {"device_id": "device_9", "date": "2026-04-08", "total": 62, "fp": 7, "fp_rate": 0.113}, {"device_id": "device_9", "date": "2026-04-09", "total": 105, "fp": 4, "fp_rate": 0.038}, {"device_id": "device_9", "date": "2026-04-10", "total": 138, "fp": 8, "fp_rate": 0.058}, {"device_id": "device_9", "date": "2026-04-11", "total": 70, "fp": 2, "fp_rate": 0.029}, {"device_id": "device_9", "date": "2026-04-12", "total": 253, "fp": 15, "fp_rate": 0.059}, {"device_id": "device_9", "date": "2026-04-13", "total": 209, "fp": 10, "fp_rate": 0.048}, {"device_id": "device_9", "date": "2026-04-14", "total": 105, "fp": 3, "fp_rate": 0.029}, {"device_id": "device_9", "date": "2026-04-15", "total": 154, "fp": 6, "fp_rate": 0.039}, {"device_id": "device_9", "date": "2026-04-16", "total": 103, "fp": 9, "fp_rate": 0.087}, {"device_id": "device_9", "date": "2026-04-17", "total": 25, "fp": 3, "fp_rate": 0.12}, {"device_id": "device_9", "date": "2026-04-18", "total": 88, "fp": 3, "fp_rate": 0.034}, {"device_id": "device_9", "date": "2026-04-19", "total": 53, "fp": 4, "fp_rate": 0.075}, {"device_id": "device_9", "date": "2026-04-20", "total": 263, "fp": 14, "fp_rate": 0.053}, {"device_id": "device_9", "date": "2026-04-21", "total": 181, "fp": 14, "fp_rate": 0.077}, {"device_id": "device_9", "date": "2026-04-22", "total": 73, "fp": 4, "fp_rate": 0.055}, {"device_id": "device_9", "date": "2026-04-23", "total": 74, "fp": 5, "fp_rate": 0.068}, {"device_id": "device_9", "date": "2026-04-24", "total": 48, "fp": 2, "fp_rate": 0.042}, {"device_id": "device_9", "date": "2026-04-25", "total": 155, "fp": 8, "fp_rate": 0.052}, {"device_id": "device_9", "date": "2026-04-26", "total": 172, "fp": 11, "fp_rate": 0.064}, {"device_id": "device_9", "date": "2026-04-27", "total": 163, "fp": 15, "fp_rate": 0.092}, {"device_id": "device_9", "date": "2026-04-28", "total": 138, "fp": 10, "fp_rate": 0.072}, {"device_id": "device_9", "date": "2026-04-29", "total": 134, "fp": 6, "fp_rate": 0.045}, {"device_id": "device_9", "date": "2026-04-30", "total": 147, "fp": 9, "fp_rate": 0.061}], "dev_daily": [{"device_id": "device_1", "date": "2026-04-01", "count": 18, "avg_snr": 14.94, "fp_rate": 0.0}, {"device_id": "device_1", "date": "2026-04-02", "count": 75, "avg_snr": 18.44, "fp_rate": 0.067}, {"device_id": "device_1", "date": "2026-04-03", "count": 126, "avg_snr": 20.98, "fp_rate": 0.056}, {"device_id": "device_1", "date": "2026-04-04", "count": 26, "avg_snr": 17.22, "fp_rate": 0.115}, {"device_id": "device_1", "date": "2026-04-05", "count": 137, "avg_snr": 18.84, "fp_rate": 0.066}, {"device_id": "device_1", "date": "2026-04-06", "count": 81, "avg_snr": 21.64, "fp_rate": 0.099}, {"device_id": "device_1", "date": "2026-04-07", "count": 111, "avg_snr": 20.47, "fp_rate": 0.063}, {"device_id": "device_1", "date": "2026-04-08", "count": 62, "avg_snr": 19.83, "fp_rate": 0.032}, {"device_id": "device_1", "date": "2026-04-09", "count": 93, "avg_snr": 18.06, "fp_rate": 0.054}, {"device_id": "device_1", "date": "2026-04-10", "count": 124, "avg_snr": 21.87, "fp_rate": 0.065}, {"device_id": "device_1", "date": "2026-04-11", "count": 61, "avg_snr": 17.11, "fp_rate": 0.082}, {"device_id": "device_1", "date": "2026-04-12", "count": 254, "avg_snr": 21.44, "fp_rate": 0.047}, {"device_id": "device_1", "date": "2026-04-13", "count": 210, "avg_snr": 18.55, "fp_rate": 0.062}, {"device_id": "device_1", "date": "2026-04-14", "count": 95, "avg_snr": 18.57, "fp_rate": 0.011}, {"device_id": "device_1", "date": "2026-04-15", "count": 150, "avg_snr": 18.15, "fp_rate": 0.067}, {"device_id": "device_1", "date": "2026-04-16", "count": 90, "avg_snr": 20.7, "fp_rate": 0.044}, {"device_id": "device_1", "date": "2026-04-17", "count": 30, "avg_snr": 17.4, "fp_rate": 0.0}, {"device_id": "device_1", "date": "2026-04-18", "count": 98, "avg_snr": 19.98, "fp_rate": 0.102}, {"device_id": "device_1", "date": "2026-04-19", "count": 52, "avg_snr": 16.95, "fp_rate": 0.077}, {"device_id": "device_1", "date": "2026-04-20", "count": 251, "avg_snr": 20.28, "fp_rate": 0.032}, {"device_id": "device_1", "date": "2026-04-21", "count": 167, "avg_snr": 19.42, "fp_rate": 0.102}, {"device_id": "device_1", "date": "2026-04-22", "count": 69, "avg_snr": 19.1, "fp_rate": 0.058}, {"device_id": "device_1", "date": "2026-04-23", "count": 77, "avg_snr": 18.18, "fp_rate": 0.104}, {"device_id": "device_1", "date": "2026-04-24", "count": 45, "avg_snr": 16.84, "fp_rate": 0.133}, {"device_id": "device_1", "date": "2026-04-25", "count": 141, "avg_snr": 20.95, "fp_rate": 0.071}, {"device_id": "device_1", "date": "2026-04-26", "count": 169, "avg_snr": 19.68, "fp_rate": 0.071}, {"device_id": "device_1", "date": "2026-04-27", "count": 157, "avg_snr": 20.36, "fp_rate": 0.096}, {"device_id": "device_1", "date": "2026-04-28", "count": 132, "avg_snr": 19.88, "fp_rate": 0.083}, {"device_id": "device_1", "date": "2026-04-29", "count": 137, "avg_snr": 18.94, "fp_rate": 0.066}, {"device_id": "device_1", "date": "2026-04-30", "count": 144, "avg_snr": 20.93, "fp_rate": 0.035}, {"device_id": "device_10", "date": "2026-04-01", "count": 15, "avg_snr": 16.09, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-02", "count": 73, "avg_snr": 17.91, "fp_rate": 0.082}, {"device_id": "device_10", "date": "2026-04-03", "count": 138, "avg_snr": 21.5, "fp_rate": 0.087}, {"device_id": "device_10", "date": "2026-04-04", "count": 31, "avg_snr": 17.17, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-05", "count": 131, "avg_snr": 19.32, "fp_rate": 0.031}, {"device_id": "device_10", "date": "2026-04-06", "count": 91, "avg_snr": 20.97, "fp_rate": 0.044}, {"device_id": "device_10", "date": "2026-04-07", "count": 115, "avg_snr": 19.62, "fp_rate": 0.035}, {"device_id": "device_10", "date": "2026-04-08", "count": 70, "avg_snr": 18.98, "fp_rate": 0.071}, {"device_id": "device_10", "date": "2026-04-09", "count": 95, "avg_snr": 18.6, "fp_rate": 0.053}, {"device_id": "device_10", "date": "2026-04-10", "count": 134, "avg_snr": 21.9, "fp_rate": 0.06}, {"device_id": "device_10", "date": "2026-04-11", "count": 66, "avg_snr": 17.37, "fp_rate": 0.076}, {"device_id": "device_10", "date": "2026-04-12", "count": 255, "avg_snr": 21.73, "fp_rate": 0.082}, {"device_id": "device_10", "date": "2026-04-13", "count": 214, "avg_snr": 19.5, "fp_rate": 0.075}, {"device_id": "device_10", "date": "2026-04-14", "count": 106, "avg_snr": 17.52, "fp_rate": 0.094}, {"device_id": "device_10", "date": "2026-04-15", "count": 151, "avg_snr": 19.29, "fp_rate": 0.04}, {"device_id": "device_10", "date": "2026-04-16", "count": 104, "avg_snr": 20.4, "fp_rate": 0.029}, {"device_id": "device_10", "date": "2026-04-17", "count": 31, "avg_snr": 18.26, "fp_rate": 0.0}, {"device_id": "device_10", "date": "2026-04-18", "count": 89, "avg_snr": 20.52, "fp_rate": 0.045}, {"device_id": "device_10", "date": "2026-04-19", "count": 62, "avg_snr": 17.71, "fp_rate": 0.065}, {"device_id": "device_10", "date": "2026-04-20", "count": 271, "avg_snr": 20.39, "fp_rate": 0.055}, {"device_id": "device_10", "date": "2026-04-21", "count": 182, "avg_snr": 19.02, "fp_rate": 0.071}, {"device_id": "device_10", "date": "2026-04-22", "count": 72, "avg_snr": 18.81, "fp_rate": 0.069}, {"device_id": "device_10", "date": "2026-04-23", "count": 87, "avg_snr": 17.91, "fp_rate": 0.092}, {"device_id": "device_10", "date": "2026-04-24", "count": 41, "avg_snr": 17.19, "fp_rate": 0.024}, {"device_id": "device_10", "date": "2026-04-25", "count": 157, "avg_snr": 21.5, "fp_rate": 0.083}, {"device_id": "device_10", "date": "2026-04-26", "count": 181, "avg_snr": 19.17, "fp_rate": 0.066}, {"device_id": "device_10", "date": "2026-04-27", "count": 149, "avg_snr": 20.3, "fp_rate": 0.081}, {"device_id": "device_10", "date": "2026-04-28", "count": 136, "avg_snr": 20.32, "fp_rate": 0.044}, {"device_id": "device_10", "date": "2026-04-29", "count": 139, "avg_snr": 19.81, "fp_rate": 0.058}, {"device_id": "device_10", "date": "2026-04-30", "count": 143, "avg_snr": 21.43, "fp_rate": 0.07}, {"device_id": "device_11", "date": "2026-04-01", "count": 12, "avg_snr": 15.79, "fp_rate": 0.0}, {"device_id": "device_11", "date": "2026-04-02", "count": 71, "avg_snr": 18.67, "fp_rate": 0.113}, {"device_id": "device_11", "date": "2026-04-03", "count": 126, "avg_snr": 21.63, "fp_rate": 0.063}, {"device_id": "device_11", "date": "2026-04-04", "count": 26, "avg_snr": 17.14, "fp_rate": 0.115}, {"device_id": "device_11", "date": "2026-04-05", "count": 128, "avg_snr": 18.56, "fp_rate": 0.086}, {"device_id": "device_11", "date": "2026-04-06", "count": 79, "avg_snr": 20.71, "fp_rate": 0.089}, {"device_id": "device_11", "date": "2026-04-07", "count": 109, "avg_snr": 20.47, "fp_rate": 0.073}, {"device_id": "device_11", "date": "2026-04-08", "count": 59, "avg_snr": 20.61, "fp_rate": 0.102}, {"device_id": "device_11", "date": "2026-04-09", "count": 73, "avg_snr": 19.12, "fp_rate": 0.123}, {"device_id": "device_11", "date": "2026-04-10", "count": 118, "avg_snr": 22.38, "fp_rate": 0.11}, {"device_id": "device_11", "date": "2026-04-11", "count": 60, "avg_snr": 17.76, "fp_rate": 0.067}, {"device_id": "device_11", "date": "2026-04-12", "count": 241, "avg_snr": 21.42, "fp_rate": 0.104}, {"device_id": "device_11", "date": "2026-04-13", "count": 187, "avg_snr": 18.91, "fp_rate": 0.086}, {"device_id": "device_11", "date": "2026-04-14", "count": 98, "avg_snr": 18.19, "fp_rate": 0.133}, {"device_id": "device_11", "date": "2026-04-15", "count": 142, "avg_snr": 17.6, "fp_rate": 0.134}, {"device_id": "device_11", "date": "2026-04-16", "count": 85, "avg_snr": 19.44, "fp_rate": 0.059}, {"device_id": "device_11", "date": "2026-04-17", "count": 24, "avg_snr": 20.28, "fp_rate": 0.125}, {"device_id": "device_11", "date": "2026-04-18", "count": 80, "avg_snr": 21.09, "fp_rate": 0.075}, {"device_id": "device_11", "date": "2026-04-19", "count": 53, "avg_snr": 17.59, "fp_rate": 0.094}, {"device_id": "device_11", "date": "2026-04-20", "count": 238, "avg_snr": 20.64, "fp_rate": 0.067}, {"device_id": "device_11", "date": "2026-04-21", "count": 167, "avg_snr": 19.65, "fp_rate": 0.132}, {"device_id": "device_11", "date": "2026-04-22", "count": 55, "avg_snr": 20.09, "fp_rate": 0.127}, {"device_id": "device_11", "date": "2026-04-23", "count": 69, "avg_snr": 18.57, "fp_rate": 0.058}, {"device_id": "device_11", "date": "2026-04-24", "count": 46, "avg_snr": 16.77, "fp_rate": 0.109}, {"device_id": "device_11", "date": "2026-04-25", "count": 128, "avg_snr": 19.93, "fp_rate": 0.102}, {"device_id": "device_11", "date": "2026-04-26", "count": 155, "avg_snr": 19.4, "fp_rate": 0.103}, {"device_id": "device_11", "date": "2026-04-27", "count": 140, "avg_snr": 21.27, "fp_rate": 0.121}, {"device_id": "device_11", "date": "2026-04-28", "count": 122, "avg_snr": 19.65, "fp_rate": 0.107}, {"device_id": "device_11", "date": "2026-04-29", "count": 116, "avg_snr": 19.93, "fp_rate": 0.121}, {"device_id": "device_11", "date": "2026-04-30", "count": 132, "avg_snr": 21.02, "fp_rate": 0.053}, {"device_id": "device_12", "date": "2026-04-01", "count": 14, "avg_snr": 15.84, "fp_rate": 0.143}, {"device_id": "device_12", "date": "2026-04-02", "count": 80, "avg_snr": 17.57, "fp_rate": 0.088}, {"device_id": "device_12", "date": "2026-04-03", "count": 143, "avg_snr": 21.12, "fp_rate": 0.07}, {"device_id": "device_12", "date": "2026-04-04", "count": 35, "avg_snr": 16.32, "fp_rate": 0.057}, {"device_id": "device_12", "date": "2026-04-05", "count": 145, "avg_snr": 18.95, "fp_rate": 0.117}, {"device_id": "device_12", "date": "2026-04-06", "count": 92, "avg_snr": 20.88, "fp_rate": 0.076}, {"device_id": "device_12", "date": "2026-04-07", "count": 113, "avg_snr": 20.17, "fp_rate": 0.08}, {"device_id": "device_12", "date": "2026-04-08", "count": 73, "avg_snr": 19.09, "fp_rate": 0.027}, {"device_id": "device_12", "date": "2026-04-09", "count": 107, "avg_snr": 17.96, "fp_rate": 0.075}, {"device_id": "device_12", "date": "2026-04-10", "count": 148, "avg_snr": 21.46, "fp_rate": 0.061}, {"device_id": "device_12", "date": "2026-04-11", "count": 69, "avg_snr": 17.46, "fp_rate": 0.014}, {"device_id": "device_12", "date": "2026-04-12", "count": 281, "avg_snr": 21.43, "fp_rate": 0.071}, {"device_id": "device_12", "date": "2026-04-13", "count": 216, "avg_snr": 18.72, "fp_rate": 0.083}, {"device_id": "device_12", "date": "2026-04-14", "count": 117, "avg_snr": 17.85, "fp_rate": 0.051}, {"device_id": "device_12", "date": "2026-04-15", "count": 167, "avg_snr": 18.37, "fp_rate": 0.042}, {"device_id": "device_12", "date": "2026-04-16", "count": 103, "avg_snr": 20.45, "fp_rate": 0.126}, {"device_id": "device_12", "date": "2026-04-17", "count": 29, "avg_snr": 19.44, "fp_rate": 0.0}, {"device_id": "device_12", "date": "2026-04-18", "count": 100, "avg_snr": 21.29, "fp_rate": 0.04}, {"device_id": "device_12", "date": "2026-04-19", "count": 61, "avg_snr": 17.09, "fp_rate": 0.016}, {"device_id": "device_12", "date": "2026-04-20", "count": 278, "avg_snr": 20.4, "fp_rate": 0.079}, {"device_id": "device_12", "date": "2026-04-21", "count": 190, "avg_snr": 19.22, "fp_rate": 0.095}, {"device_id": "device_12", "date": "2026-04-22", "count": 70, "avg_snr": 19.82, "fp_rate": 0.071}, {"device_id": "device_12", "date": "2026-04-23", "count": 88, "avg_snr": 18.41, "fp_rate": 0.091}, {"device_id": "device_12", "date": "2026-04-24", "count": 59, "avg_snr": 17.28, "fp_rate": 0.068}, {"device_id": "device_12", "date": "2026-04-25", "count": 153, "avg_snr": 21.68, "fp_rate": 0.098}, {"device_id": "device_12", "date": "2026-04-26", "count": 180, "avg_snr": 19.32, "fp_rate": 0.067}, {"device_id": "device_12", "date": "2026-04-27", "count": 162, "avg_snr": 21.05, "fp_rate": 0.049}, {"device_id": "device_12", "date": "2026-04-28", "count": 147, "avg_snr": 19.62, "fp_rate": 0.061}, {"device_id": "device_12", "date": "2026-04-29", "count": 142, "avg_snr": 19.8, "fp_rate": 0.042}, {"device_id": "device_12", "date": "2026-04-30", "count": 159, "avg_snr": 21.17, "fp_rate": 0.075}, {"device_id": "device_13", "date": "2026-04-01", "count": 10, "avg_snr": 16.68, "fp_rate": 0.0}, {"device_id": "device_13", "date": "2026-04-02", "count": 80, "avg_snr": 18.24, "fp_rate": 0.062}, {"device_id": "device_13", "date": "2026-04-03", "count": 128, "avg_snr": 21.57, "fp_rate": 0.07}, {"device_id": "device_13", "date": "2026-04-04", "count": 34, "avg_snr": 16.21, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-05", "count": 137, "avg_snr": 18.81, "fp_rate": 0.036}, {"device_id": "device_13", "date": "2026-04-06", "count": 93, "avg_snr": 20.97, "fp_rate": 0.054}, {"device_id": "device_13", "date": "2026-04-07", "count": 111, "avg_snr": 20.84, "fp_rate": 0.063}, {"device_id": "device_13", "date": "2026-04-08", "count": 63, "avg_snr": 19.23, "fp_rate": 0.079}, {"device_id": "device_13", "date": "2026-04-09", "count": 102, "avg_snr": 18.52, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-10", "count": 142, "avg_snr": 22.01, "fp_rate": 0.049}, {"device_id": "device_13", "date": "2026-04-11", "count": 61, "avg_snr": 17.78, "fp_rate": 0.082}, {"device_id": "device_13", "date": "2026-04-12", "count": 281, "avg_snr": 21.47, "fp_rate": 0.043}, {"device_id": "device_13", "date": "2026-04-13", "count": 221, "avg_snr": 19.29, "fp_rate": 0.054}, {"device_id": "device_13", "date": "2026-04-14", "count": 105, "avg_snr": 18.39, "fp_rate": 0.067}, {"device_id": "device_13", "date": "2026-04-15", "count": 165, "avg_snr": 18.27, "fp_rate": 0.061}, {"device_id": "device_13", "date": "2026-04-16", "count": 105, "avg_snr": 19.96, "fp_rate": 0.095}, {"device_id": "device_13", "date": "2026-04-17", "count": 32, "avg_snr": 18.66, "fp_rate": 0.062}, {"device_id": "device_13", "date": "2026-04-18", "count": 93, "avg_snr": 20.19, "fp_rate": 0.065}, {"device_id": "device_13", "date": "2026-04-19", "count": 68, "avg_snr": 16.82, "fp_rate": 0.044}, {"device_id": "device_13", "date": "2026-04-20", "count": 279, "avg_snr": 19.75, "fp_rate": 0.075}, {"device_id": "device_13", "date": "2026-04-21", "count": 170, "avg_snr": 19.65, "fp_rate": 0.059}, {"device_id": "device_13", "date": "2026-04-22", "count": 77, "avg_snr": 18.99, "fp_rate": 0.091}, {"device_id": "device_13", "date": "2026-04-23", "count": 76, "avg_snr": 18.54, "fp_rate": 0.053}, {"device_id": "device_13", "date": "2026-04-24", "count": 61, "avg_snr": 16.72, "fp_rate": 0.082}, {"device_id": "device_13", "date": "2026-04-25", "count": 154, "avg_snr": 20.72, "fp_rate": 0.058}, {"device_id": "device_13", "date": "2026-04-26", "count": 179, "avg_snr": 19.37, "fp_rate": 0.067}, {"device_id": "device_13", "date": "2026-04-27", "count": 167, "avg_snr": 20.77, "fp_rate": 0.048}, {"device_id": "device_13", "date": "2026-04-28", "count": 150, "avg_snr": 20.11, "fp_rate": 0.02}, {"device_id": "device_13", "date": "2026-04-29", "count": 137, "avg_snr": 20.28, "fp_rate": 0.066}, {"device_id": "device_13", "date": "2026-04-30", "count": 147, "avg_snr": 21.06, "fp_rate": 0.109}, {"device_id": "device_14", "date": "2026-04-01", "count": 20, "avg_snr": 15.32, "fp_rate": 0.15}, {"device_id": "device_14", "date": "2026-04-02", "count": 71, "avg_snr": 17.62, "fp_rate": 0.056}, {"device_id": "device_14", "date": "2026-04-03", "count": 119, "avg_snr": 22.15, "fp_rate": 0.034}, {"device_id": "device_14", "date": "2026-04-04", "count": 28, "avg_snr": 17.27, "fp_rate": 0.036}, {"device_id": "device_14", "date": "2026-04-05", "count": 131, "avg_snr": 19.21, "fp_rate": 0.053}, {"device_id": "device_14", "date": "2026-04-06", "count": 80, "avg_snr": 20.93, "fp_rate": 0.062}, {"device_id": "device_14", "date": "2026-04-07", "count": 112, "avg_snr": 20.35, "fp_rate": 0.071}, {"device_id": "device_14", "date": "2026-04-08", "count": 65, "avg_snr": 18.89, "fp_rate": 0.031}, {"device_id": "device_14", "date": "2026-04-09", "count": 90, "avg_snr": 18.69, "fp_rate": 0.067}, {"device_id": "device_14", "date": "2026-04-10", "count": 126, "avg_snr": 21.99, "fp_rate": 0.063}, {"device_id": "device_14", "date": "2026-04-11", "count": 58, "avg_snr": 17.71, "fp_rate": 0.034}, {"device_id": "device_14", "date": "2026-04-12", "count": 250, "avg_snr": 21.41, "fp_rate": 0.056}, {"device_id": "device_14", "date": "2026-04-13", "count": 202, "avg_snr": 19.0, "fp_rate": 0.05}, {"device_id": "device_14", "date": "2026-04-14", "count": 98, "avg_snr": 17.88, "fp_rate": 0.031}, {"device_id": "device_14", "date": "2026-04-15", "count": 135, "avg_snr": 18.39, "fp_rate": 0.096}, {"device_id": "device_14", "date": "2026-04-16", "count": 91, "avg_snr": 20.21, "fp_rate": 0.066}, {"device_id": "device_14", "date": "2026-04-17", "count": 22, "avg_snr": 20.32, "fp_rate": 0.136}, {"device_id": "device_14", "date": "2026-04-18", "count": 93, "avg_snr": 20.3, "fp_rate": 0.054}, {"device_id": "device_14", "date": "2026-04-19", "count": 49, "avg_snr": 16.65, "fp_rate": 0.082}, {"device_id": "device_14", "date": "2026-04-20", "count": 251, "avg_snr": 20.23, "fp_rate": 0.052}, {"device_id": "device_14", "date": "2026-04-21", "count": 168, "avg_snr": 19.64, "fp_rate": 0.071}, {"device_id": "device_14", "date": "2026-04-22", "count": 67, "avg_snr": 19.55, "fp_rate": 0.06}, {"device_id": "device_14", "date": "2026-04-23", "count": 77, "avg_snr": 18.21, "fp_rate": 0.052}, {"device_id": "device_14", "date": "2026-04-24", "count": 37, "avg_snr": 16.96, "fp_rate": 0.054}, {"device_id": "device_14", "date": "2026-04-25", "count": 132, "avg_snr": 22.01, "fp_rate": 0.023}, {"device_id": "device_14", "date": "2026-04-26", "count": 159, "avg_snr": 19.83, "fp_rate": 0.088}, {"device_id": "device_14", "date": "2026-04-27", "count": 152, "avg_snr": 20.91, "fp_rate": 0.079}, {"device_id": "device_14", "date": "2026-04-28", "count": 124, "avg_snr": 19.57, "fp_rate": 0.04}, {"device_id": "device_14", "date": "2026-04-29", "count": 123, "avg_snr": 19.65, "fp_rate": 0.049}, {"device_id": "device_14", "date": "2026-04-30", "count": 131, "avg_snr": 20.86, "fp_rate": 0.053}, {"device_id": "device_15", "date": "2026-04-01", "count": 14, "avg_snr": 16.74, "fp_rate": 0.0}, {"device_id": "device_15", "date": "2026-04-02", "count": 67, "avg_snr": 18.28, "fp_rate": 0.075}, {"device_id": "device_15", "date": "2026-04-03", "count": 119, "avg_snr": 21.54, "fp_rate": 0.084}, {"device_id": "device_15", "date": "2026-04-04", "count": 34, "avg_snr": 17.25, "fp_rate": 0.088}, {"device_id": "device_15", "date": "2026-04-05", "count": 136, "avg_snr": 18.31, "fp_rate": 0.066}, {"device_id": "device_15", "date": "2026-04-06", "count": 80, "avg_snr": 20.86, "fp_rate": 0.062}, {"device_id": "device_15", "date": "2026-04-07", "count": 113, "avg_snr": 21.2, "fp_rate": 0.071}, {"device_id": "device_15", "date": "2026-04-08", "count": 62, "avg_snr": 19.27, "fp_rate": 0.081}, {"device_id": "device_15", "date": "2026-04-09", "count": 88, "avg_snr": 18.78, "fp_rate": 0.023}, {"device_id": "device_15", "date": "2026-04-10", "count": 115, "avg_snr": 22.32, "fp_rate": 0.07}, {"device_id": "device_15", "date": "2026-04-11", "count": 57, "avg_snr": 16.98, "fp_rate": 0.035}, {"device_id": "device_15", "date": "2026-04-12", "count": 251, "avg_snr": 21.52, "fp_rate": 0.052}, {"device_id": "device_15", "date": "2026-04-13", "count": 196, "avg_snr": 19.16, "fp_rate": 0.02}, {"device_id": "device_15", "date": "2026-04-14", "count": 99, "avg_snr": 17.45, "fp_rate": 0.111}, {"device_id": "device_15", "date": "2026-04-15", "count": 138, "avg_snr": 18.26, "fp_rate": 0.065}, {"device_id": "device_15", "date": "2026-04-16", "count": 92, "avg_snr": 20.34, "fp_rate": 0.054}, {"device_id": "device_15", "date": "2026-04-17", "count": 20, "avg_snr": 20.73, "fp_rate": 0.1}, {"device_id": "device_15", "date": "2026-04-18", "count": 91, "avg_snr": 20.27, "fp_rate": 0.055}, {"device_id": "device_15", "date": "2026-04-19", "count": 56, "avg_snr": 17.7, "fp_rate": 0.089}, {"device_id": "device_15", "date": "2026-04-20", "count": 255, "avg_snr": 20.36, "fp_rate": 0.071}, {"device_id": "device_15", "date": "2026-04-21", "count": 167, "avg_snr": 19.66, "fp_rate": 0.048}, {"device_id": "device_15", "date": "2026-04-22", "count": 71, "avg_snr": 18.9, "fp_rate": 0.085}, {"device_id": "device_15", "date": "2026-04-23", "count": 81, "avg_snr": 18.22, "fp_rate": 0.074}, {"device_id": "device_15", "date": "2026-04-24", "count": 49, "avg_snr": 17.31, "fp_rate": 0.02}, {"device_id": "device_15", "date": "2026-04-25", "count": 147, "avg_snr": 21.03, "fp_rate": 0.068}, {"device_id": "device_15", "date": "2026-04-26", "count": 156, "avg_snr": 20.12, "fp_rate": 0.083}, {"device_id": "device_15", "date": "2026-04-27", "count": 150, "avg_snr": 21.34, "fp_rate": 0.067}, {"device_id": "device_15", "date": "2026-04-28", "count": 132, "avg_snr": 19.86, "fp_rate": 0.061}, {"device_id": "device_15", "date": "2026-04-29", "count": 134, "avg_snr": 19.48, "fp_rate": 0.067}, {"device_id": "device_15", "date": "2026-04-30", "count": 139, "avg_snr": 20.82, "fp_rate": 0.086}, {"device_id": "device_2", "date": "2026-04-01", "count": 18, "avg_snr": 14.81, "fp_rate": 0.111}, {"device_id": "device_2", "date": "2026-04-02", "count": 71, "avg_snr": 18.14, "fp_rate": 0.042}, {"device_id": "device_2", "date": "2026-04-03", "count": 132, "avg_snr": 21.89, "fp_rate": 0.068}, {"device_id": "device_2", "date": "2026-04-04", "count": 34, "avg_snr": 17.48, "fp_rate": 0.0}, {"device_id": "device_2", "date": "2026-04-05", "count": 142, "avg_snr": 18.86, "fp_rate": 0.063}, {"device_id": "device_2", "date": "2026-04-06", "count": 96, "avg_snr": 20.69, "fp_rate": 0.021}, {"device_id": "device_2", "date": "2026-04-07", "count": 121, "avg_snr": 20.44, "fp_rate": 0.058}, {"device_id": "device_2", "date": "2026-04-08", "count": 65, "avg_snr": 20.11, "fp_rate": 0.031}, {"device_id": "device_2", "date": "2026-04-09", "count": 103, "avg_snr": 19.07, "fp_rate": 0.029}, {"device_id": "device_2", "date": "2026-04-10", "count": 143, "avg_snr": 21.8, "fp_rate": 0.028}, {"device_id": "device_2", "date": "2026-04-11", "count": 74, "avg_snr": 16.44, "fp_rate": 0.027}, {"device_id": "device_2", "date": "2026-04-12", "count": 277, "avg_snr": 21.11, "fp_rate": 0.047}, {"device_id": "device_2", "date": "2026-04-13", "count": 226, "avg_snr": 18.85, "fp_rate": 0.058}, {"device_id": "device_2", "date": "2026-04-14", "count": 109, "avg_snr": 17.89, "fp_rate": 0.046}, {"device_id": "device_2", "date": "2026-04-15", "count": 169, "avg_snr": 18.29, "fp_rate": 0.065}, {"device_id": "device_2", "date": "2026-04-16", "count": 98, "avg_snr": 19.99, "fp_rate": 0.031}, {"device_id": "device_2", "date": "2026-04-17", "count": 30, "avg_snr": 18.45, "fp_rate": 0.033}, {"device_id": "device_2", "date": "2026-04-18", "count": 101, "avg_snr": 20.36, "fp_rate": 0.059}, {"device_id": "device_2", "date": "2026-04-19", "count": 66, "avg_snr": 16.87, "fp_rate": 0.106}, {"device_id": "device_2", "date": "2026-04-20", "count": 273, "avg_snr": 20.31, "fp_rate": 0.077}, {"device_id": "device_2", "date": "2026-04-21", "count": 196, "avg_snr": 19.62, "fp_rate": 0.082}, {"device_id": "device_2", "date": "2026-04-22", "count": 68, "avg_snr": 19.7, "fp_rate": 0.044}, {"device_id": "device_2", "date": "2026-04-23", "count": 84, "avg_snr": 17.64, "fp_rate": 0.071}, {"device_id": "device_2", "date": "2026-04-24", "count": 46, "avg_snr": 18.0, "fp_rate": 0.087}, {"device_id": "device_2", "date": "2026-04-25", "count": 162, "avg_snr": 20.59, "fp_rate": 0.056}, {"device_id": "device_2", "date": "2026-04-26", "count": 180, "avg_snr": 19.73, "fp_rate": 0.061}, {"device_id": "device_2", "date": "2026-04-27", "count": 168, "avg_snr": 20.81, "fp_rate": 0.06}, {"device_id": "device_2", "date": "2026-04-28", "count": 145, "avg_snr": 19.95, "fp_rate": 0.034}, {"device_id": "device_2", "date": "2026-04-29", "count": 147, "avg_snr": 19.03, "fp_rate": 0.048}, {"device_id": "device_2", "date": "2026-04-30", "count": 151, "avg_snr": 20.91, "fp_rate": 0.066}, {"device_id": "device_3", "date": "2026-04-01", "count": 6, "avg_snr": 15.89, "fp_rate": 0.0}, {"device_id": "device_3", "date": "2026-04-02", "count": 51, "avg_snr": 17.41, "fp_rate": 0.176}, {"device_id": "device_3", "date": "2026-04-03", "count": 73, "avg_snr": 20.83, "fp_rate": 0.096}, {"device_id": "device_3", "date": "2026-04-04", "count": 18, "avg_snr": 17.27, "fp_rate": 0.056}, {"device_id": "device_3", "date": "2026-04-05", "count": 85, "avg_snr": 18.04, "fp_rate": 0.094}, {"device_id": "device_3", "date": "2026-04-06", "count": 50, "avg_snr": 20.35, "fp_rate": 0.16}, {"device_id": "device_3", "date": "2026-04-07", "count": 65, "avg_snr": 20.77, "fp_rate": 0.123}, {"device_id": "device_3", "date": "2026-04-08", "count": 40, "avg_snr": 20.41, "fp_rate": 0.15}, {"device_id": "device_3", "date": "2026-04-09", "count": 49, "avg_snr": 18.11, "fp_rate": 0.102}, {"device_id": "device_3", "date": "2026-04-10", "count": 83, "avg_snr": 21.98, "fp_rate": 0.133}, {"device_id": "device_3", "date": "2026-04-11", "count": 37, "avg_snr": 18.1, "fp_rate": 0.189}, {"device_id": "device_3", "date": "2026-04-12", "count": 153, "avg_snr": 21.31, "fp_rate": 0.15}, {"device_id": "device_3", "date": "2026-04-13", "count": 131, "avg_snr": 18.88, "fp_rate": 0.168}, {"device_id": "device_3", "date": "2026-04-14", "count": 58, "avg_snr": 19.01, "fp_rate": 0.172}, {"device_id": "device_3", "date": "2026-04-15", "count": 94, "avg_snr": 18.33, "fp_rate": 0.17}, {"device_id": "device_3", "date": "2026-04-16", "count": 55, "avg_snr": 19.93, "fp_rate": 0.109}, {"device_id": "device_3", "date": "2026-04-17", "count": 17, "avg_snr": 18.51, "fp_rate": 0.118}, {"device_id": "device_3", "date": "2026-04-18", "count": 61, "avg_snr": 20.96, "fp_rate": 0.082}, {"device_id": "device_3", "date": "2026-04-19", "count": 34, "avg_snr": 16.62, "fp_rate": 0.118}, {"device_id": "device_3", "date": "2026-04-20", "count": 146, "avg_snr": 19.92, "fp_rate": 0.171}, {"device_id": "device_3", "date": "2026-04-21", "count": 106, "avg_snr": 19.31, "fp_rate": 0.094}, {"device_id": "device_3", "date": "2026-04-22", "count": 41, "avg_snr": 19.88, "fp_rate": 0.146}, {"device_id": "device_3", "date": "2026-04-23", "count": 47, "avg_snr": 17.72, "fp_rate": 0.149}, {"device_id": "device_3", "date": "2026-04-24", "count": 31, "avg_snr": 17.91, "fp_rate": 0.194}, {"device_id": "device_3", "date": "2026-04-25", "count": 92, "avg_snr": 20.66, "fp_rate": 0.12}, {"device_id": "device_3", "date": "2026-04-26", "count": 105, "avg_snr": 19.46, "fp_rate": 0.181}, {"device_id": "device_3", "date": "2026-04-27", "count": 92, "avg_snr": 20.63, "fp_rate": 0.185}, {"device_id": "device_3", "date": "2026-04-28", "count": 80, "avg_snr": 19.97, "fp_rate": 0.162}, {"device_id": "device_3", "date": "2026-04-29", "count": 94, "avg_snr": 19.29, "fp_rate": 0.138}, {"device_id": "device_3", "date": "2026-04-30", "count": 95, "avg_snr": 21.62, "fp_rate": 0.168}, {"device_id": "device_4", "date": "2026-04-01", "count": 21, "avg_snr": 15.51, "fp_rate": 0.0}, {"device_id": "device_4", "date": "2026-04-02", "count": 70, "avg_snr": 18.4, "fp_rate": 0.086}, {"device_id": "device_4", "date": "2026-04-03", "count": 130, "avg_snr": 21.47, "fp_rate": 0.069}, {"device_id": "device_4", "date": "2026-04-04", "count": 30, "avg_snr": 16.39, "fp_rate": 0.033}, {"device_id": "device_4", "date": "2026-04-05", "count": 147, "avg_snr": 18.9, "fp_rate": 0.041}, {"device_id": "device_4", "date": "2026-04-06", "count": 89, "avg_snr": 20.99, "fp_rate": 0.101}, {"device_id": "device_4", "date": "2026-04-07", "count": 114, "avg_snr": 20.65, "fp_rate": 0.044}, {"device_id": "device_4", "date": "2026-04-08", "count": 56, "avg_snr": 20.51, "fp_rate": 0.125}, {"device_id": "device_4", "date": "2026-04-09", "count": 95, "avg_snr": 19.21, "fp_rate": 0.042}, {"device_id": "device_4", "date": "2026-04-10", "count": 140, "avg_snr": 21.35, "fp_rate": 0.129}, {"device_id": "device_4", "date": "2026-04-11", "count": 67, "avg_snr": 17.24, "fp_rate": 0.06}, {"device_id": "device_4", "date": "2026-04-12", "count": 263, "avg_snr": 22.09, "fp_rate": 0.053}, {"device_id": "device_4", "date": "2026-04-13", "count": 208, "avg_snr": 19.15, "fp_rate": 0.053}, {"device_id": "device_4", "date": "2026-04-14", "count": 103, "avg_snr": 18.02, "fp_rate": 0.058}, {"device_id": "device_4", "date": "2026-04-15", "count": 161, "avg_snr": 17.81, "fp_rate": 0.062}, {"device_id": "device_4", "date": "2026-04-16", "count": 97, "avg_snr": 19.92, "fp_rate": 0.082}, {"device_id": "device_4", "date": "2026-04-17", "count": 30, "avg_snr": 21.1, "fp_rate": 0.067}, {"device_id": "device_4", "date": "2026-04-18", "count": 100, "avg_snr": 20.29, "fp_rate": 0.06}, {"device_id": "device_4", "date": "2026-04-19", "count": 53, "avg_snr": 17.28, "fp_rate": 0.132}, {"device_id": "device_4", "date": "2026-04-20", "count": 269, "avg_snr": 20.64, "fp_rate": 0.063}, {"device_id": "device_4", "date": "2026-04-21", "count": 171, "avg_snr": 19.66, "fp_rate": 0.082}, {"device_id": "device_4", "date": "2026-04-22", "count": 75, "avg_snr": 18.86, "fp_rate": 0.04}, {"device_id": "device_4", "date": "2026-04-23", "count": 85, "avg_snr": 18.12, "fp_rate": 0.047}, {"device_id": "device_4", "date": "2026-04-24", "count": 51, "avg_snr": 17.53, "fp_rate": 0.078}, {"device_id": "device_4", "date": "2026-04-25", "count": 144, "avg_snr": 21.42, "fp_rate": 0.062}, {"device_id": "device_4", "date": "2026-04-26", "count": 177, "avg_snr": 19.8, "fp_rate": 0.079}, {"device_id": "device_4", "date": "2026-04-27", "count": 155, "avg_snr": 21.23, "fp_rate": 0.065}, {"device_id": "device_4", "date": "2026-04-28", "count": 141, "avg_snr": 19.77, "fp_rate": 0.085}, {"device_id": "device_4", "date": "2026-04-29", "count": 131, "avg_snr": 19.39, "fp_rate": 0.076}, {"device_id": "device_4", "date": "2026-04-30", "count": 141, "avg_snr": 20.74, "fp_rate": 0.057}, {"device_id": "device_5", "date": "2026-04-01", "count": 21, "avg_snr": 14.71, "fp_rate": 0.048}, {"device_id": "device_5", "date": "2026-04-02", "count": 65, "avg_snr": 18.02, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-03", "count": 128, "avg_snr": 20.6, "fp_rate": 0.102}, {"device_id": "device_5", "date": "2026-04-04", "count": 34, "avg_snr": 15.93, "fp_rate": 0.029}, {"device_id": "device_5", "date": "2026-04-05", "count": 126, "avg_snr": 18.8, "fp_rate": 0.079}, {"device_id": "device_5", "date": "2026-04-06", "count": 88, "avg_snr": 21.92, "fp_rate": 0.023}, {"device_id": "device_5", "date": "2026-04-07", "count": 110, "avg_snr": 19.98, "fp_rate": 0.036}, {"device_id": "device_5", "date": "2026-04-08", "count": 54, "avg_snr": 19.73, "fp_rate": 0.037}, {"device_id": "device_5", "date": "2026-04-09", "count": 94, "avg_snr": 18.53, "fp_rate": 0.074}, {"device_id": "device_5", "date": "2026-04-10", "count": 127, "avg_snr": 22.07, "fp_rate": 0.079}, {"device_id": "device_5", "date": "2026-04-11", "count": 56, "avg_snr": 17.81, "fp_rate": 0.143}, {"device_id": "device_5", "date": "2026-04-12", "count": 254, "avg_snr": 21.09, "fp_rate": 0.039}, {"device_id": "device_5", "date": "2026-04-13", "count": 198, "avg_snr": 19.39, "fp_rate": 0.025}, {"device_id": "device_5", "date": "2026-04-14", "count": 86, "avg_snr": 18.36, "fp_rate": 0.093}, {"device_id": "device_5", "date": "2026-04-15", "count": 122, "avg_snr": 18.24, "fp_rate": 0.057}, {"device_id": "device_5", "date": "2026-04-16", "count": 93, "avg_snr": 19.11, "fp_rate": 0.108}, {"device_id": "device_5", "date": "2026-04-17", "count": 23, "avg_snr": 21.05, "fp_rate": 0.0}, {"device_id": "device_5", "date": "2026-04-18", "count": 83, "avg_snr": 21.71, "fp_rate": 0.072}, {"device_id": "device_5", "date": "2026-04-19", "count": 47, "avg_snr": 17.11, "fp_rate": 0.021}, {"device_id": "device_5", "date": "2026-04-20", "count": 244, "avg_snr": 20.12, "fp_rate": 0.066}, {"device_id": "device_5", "date": "2026-04-21", "count": 162, "avg_snr": 19.31, "fp_rate": 0.049}, {"device_id": "device_5", "date": "2026-04-22", "count": 62, "avg_snr": 19.99, "fp_rate": 0.048}, {"device_id": "device_5", "date": "2026-04-23", "count": 79, "avg_snr": 18.43, "fp_rate": 0.038}, {"device_id": "device_5", "date": "2026-04-24", "count": 47, "avg_snr": 17.01, "fp_rate": 0.064}, {"device_id": "device_5", "date": "2026-04-25", "count": 131, "avg_snr": 21.08, "fp_rate": 0.031}, {"device_id": "device_5", "date": "2026-04-26", "count": 155, "avg_snr": 19.67, "fp_rate": 0.065}, {"device_id": "device_5", "date": "2026-04-27", "count": 145, "avg_snr": 21.12, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-28", "count": 130, "avg_snr": 20.2, "fp_rate": 0.092}, {"device_id": "device_5", "date": "2026-04-29", "count": 128, "avg_snr": 19.2, "fp_rate": 0.062}, {"device_id": "device_5", "date": "2026-04-30", "count": 132, "avg_snr": 21.75, "fp_rate": 0.098}, {"device_id": "device_6", "date": "2026-04-01", "count": 11, "avg_snr": 15.18, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-02", "count": 77, "avg_snr": 18.32, "fp_rate": 0.091}, {"device_id": "device_6", "date": "2026-04-03", "count": 115, "avg_snr": 21.19, "fp_rate": 0.078}, {"device_id": "device_6", "date": "2026-04-04", "count": 29, "avg_snr": 15.57, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-05", "count": 136, "avg_snr": 19.02, "fp_rate": 0.037}, {"device_id": "device_6", "date": "2026-04-06", "count": 82, "avg_snr": 21.99, "fp_rate": 0.11}, {"device_id": "device_6", "date": "2026-04-07", "count": 105, "avg_snr": 20.06, "fp_rate": 0.067}, {"device_id": "device_6", "date": "2026-04-08", "count": 60, "avg_snr": 19.48, "fp_rate": 0.1}, {"device_id": "device_6", "date": "2026-04-09", "count": 99, "avg_snr": 17.86, "fp_rate": 0.04}, {"device_id": "device_6", "date": "2026-04-10", "count": 120, "avg_snr": 22.25, "fp_rate": 0.083}, {"device_id": "device_6", "date": "2026-04-11", "count": 55, "avg_snr": 18.25, "fp_rate": 0.055}, {"device_id": "device_6", "date": "2026-04-12", "count": 244, "avg_snr": 21.1, "fp_rate": 0.082}, {"device_id": "device_6", "date": "2026-04-13", "count": 204, "avg_snr": 18.94, "fp_rate": 0.039}, {"device_id": "device_6", "date": "2026-04-14", "count": 85, "avg_snr": 18.72, "fp_rate": 0.059}, {"device_id": "device_6", "date": "2026-04-15", "count": 147, "avg_snr": 18.69, "fp_rate": 0.048}, {"device_id": "device_6", "date": "2026-04-16", "count": 92, "avg_snr": 20.42, "fp_rate": 0.065}, {"device_id": "device_6", "date": "2026-04-17", "count": 22, "avg_snr": 19.86, "fp_rate": 0.045}, {"device_id": "device_6", "date": "2026-04-18", "count": 85, "avg_snr": 19.25, "fp_rate": 0.094}, {"device_id": "device_6", "date": "2026-04-19", "count": 43, "avg_snr": 18.34, "fp_rate": 0.047}, {"device_id": "device_6", "date": "2026-04-20", "count": 237, "avg_snr": 20.29, "fp_rate": 0.08}, {"device_id": "device_6", "date": "2026-04-21", "count": 166, "avg_snr": 18.99, "fp_rate": 0.048}, {"device_id": "device_6", "date": "2026-04-22", "count": 66, "avg_snr": 18.9, "fp_rate": 0.045}, {"device_id": "device_6", "date": "2026-04-23", "count": 69, "avg_snr": 18.05, "fp_rate": 0.029}, {"device_id": "device_6", "date": "2026-04-24", "count": 36, "avg_snr": 17.73, "fp_rate": 0.0}, {"device_id": "device_6", "date": "2026-04-25", "count": 140, "avg_snr": 20.81, "fp_rate": 0.057}, {"device_id": "device_6", "date": "2026-04-26", "count": 171, "avg_snr": 18.71, "fp_rate": 0.07}, {"device_id": "device_6", "date": "2026-04-27", "count": 140, "avg_snr": 21.08, "fp_rate": 0.064}, {"device_id": "device_6", "date": "2026-04-28", "count": 128, "avg_snr": 19.75, "fp_rate": 0.07}, {"device_id": "device_6", "date": "2026-04-29", "count": 131, "avg_snr": 19.26, "fp_rate": 0.061}, {"device_id": "device_6", "date": "2026-04-30", "count": 132, "avg_snr": 20.73, "fp_rate": 0.068}, {"device_id": "device_7", "date": "2026-04-01", "count": 7, "avg_snr": 14.51, "fp_rate": 0.0}, {"device_id": "device_7", "date": "2026-04-02", "count": 32, "avg_snr": 18.07, "fp_rate": 0.125}, {"device_id": "device_7", "date": "2026-04-03", "count": 64, "avg_snr": 21.62, "fp_rate": 0.172}, {"device_id": "device_7", "date": "2026-04-04", "count": 18, "avg_snr": 17.19, "fp_rate": 0.111}, {"device_id": "device_7", "date": "2026-04-05", "count": 68, "avg_snr": 18.33, "fp_rate": 0.162}, {"device_id": "device_7", "date": "2026-04-06", "count": 54, "avg_snr": 20.48, "fp_rate": 0.185}, {"device_id": "device_7", "date": "2026-04-07", "count": 47, "avg_snr": 21.24, "fp_rate": 0.17}, {"device_id": "device_7", "date": "2026-04-08", "count": 32, "avg_snr": 17.75, "fp_rate": 0.156}, {"device_id": "device_7", "date": "2026-04-09", "count": 53, "avg_snr": 18.9, "fp_rate": 0.208}, {"device_id": "device_7", "date": "2026-04-10", "count": 66, "avg_snr": 21.5, "fp_rate": 0.167}, {"device_id": "device_7", "date": "2026-04-11", "count": 33, "avg_snr": 16.76, "fp_rate": 0.212}, {"device_id": "device_7", "date": "2026-04-12", "count": 123, "avg_snr": 21.96, "fp_rate": 0.146}, {"device_id": "device_7", "date": "2026-04-13", "count": 111, "avg_snr": 19.34, "fp_rate": 0.144}, {"device_id": "device_7", "date": "2026-04-14", "count": 51, "avg_snr": 18.22, "fp_rate": 0.137}, {"device_id": "device_7", "date": "2026-04-15", "count": 84, "avg_snr": 18.08, "fp_rate": 0.226}, {"device_id": "device_7", "date": "2026-04-16", "count": 42, "avg_snr": 19.98, "fp_rate": 0.167}, {"device_id": "device_7", "date": "2026-04-17", "count": 15, "avg_snr": 19.72, "fp_rate": 0.333}, {"device_id": "device_7", "date": "2026-04-18", "count": 46, "avg_snr": 19.74, "fp_rate": 0.261}, {"device_id": "device_7", "date": "2026-04-19", "count": 26, "avg_snr": 19.16, "fp_rate": 0.231}, {"device_id": "device_7", "date": "2026-04-20", "count": 132, "avg_snr": 20.56, "fp_rate": 0.159}, {"device_id": "device_7", "date": "2026-04-21", "count": 76, "avg_snr": 19.58, "fp_rate": 0.132}, {"device_id": "device_7", "date": "2026-04-22", "count": 28, "avg_snr": 17.69, "fp_rate": 0.214}, {"device_id": "device_7", "date": "2026-04-23", "count": 44, "avg_snr": 18.17, "fp_rate": 0.205}, {"device_id": "device_7", "date": "2026-04-24", "count": 25, "avg_snr": 17.71, "fp_rate": 0.2}, {"device_id": "device_7", "date": "2026-04-25", "count": 72, "avg_snr": 21.46, "fp_rate": 0.125}, {"device_id": "device_7", "date": "2026-04-26", "count": 79, "avg_snr": 19.44, "fp_rate": 0.177}, {"device_id": "device_7", "date": "2026-04-27", "count": 66, "avg_snr": 19.94, "fp_rate": 0.152}, {"device_id": "device_7", "date": "2026-04-28", "count": 62, "avg_snr": 19.4, "fp_rate": 0.177}, {"device_id": "device_7", "date": "2026-04-29", "count": 63, "avg_snr": 19.22, "fp_rate": 0.222}, {"device_id": "device_7", "date": "2026-04-30", "count": 69, "avg_snr": 19.96, "fp_rate": 0.203}, {"device_id": "device_8", "date": "2026-04-01", "count": 19, "avg_snr": 16.68, "fp_rate": 0.0}, {"device_id": "device_8", "date": "2026-04-02", "count": 80, "avg_snr": 17.62, "fp_rate": 0.075}, {"device_id": "device_8", "date": "2026-04-03", "count": 132, "avg_snr": 21.49, "fp_rate": 0.053}, {"device_id": "device_8", "date": "2026-04-04", "count": 34, "avg_snr": 16.77, "fp_rate": 0.0}, {"device_id": "device_8", "date": "2026-04-05", "count": 148, "avg_snr": 18.49, "fp_rate": 0.027}, {"device_id": "device_8", "date": "2026-04-06", "count": 94, "avg_snr": 21.01, "fp_rate": 0.053}, {"device_id": "device_8", "date": "2026-04-07", "count": 120, "avg_snr": 20.34, "fp_rate": 0.067}, {"device_id": "device_8", "date": "2026-04-08", "count": 62, "avg_snr": 18.98, "fp_rate": 0.065}, {"device_id": "device_8", "date": "2026-04-09", "count": 94, "avg_snr": 19.08, "fp_rate": 0.032}, {"device_id": "device_8", "date": "2026-04-10", "count": 127, "avg_snr": 21.79, "fp_rate": 0.094}, {"device_id": "device_8", "date": "2026-04-11", "count": 67, "avg_snr": 17.09, "fp_rate": 0.015}, {"device_id": "device_8", "date": "2026-04-12", "count": 276, "avg_snr": 21.56, "fp_rate": 0.087}, {"device_id": "device_8", "date": "2026-04-13", "count": 214, "avg_snr": 19.08, "fp_rate": 0.065}, {"device_id": "device_8", "date": "2026-04-14", "count": 108, "avg_snr": 18.01, "fp_rate": 0.083}, {"device_id": "device_8", "date": "2026-04-15", "count": 161, "avg_snr": 18.38, "fp_rate": 0.093}, {"device_id": "device_8", "date": "2026-04-16", "count": 105, "avg_snr": 19.79, "fp_rate": 0.076}, {"device_id": "device_8", "date": "2026-04-17", "count": 28, "avg_snr": 18.23, "fp_rate": 0.036}, {"device_id": "device_8", "date": "2026-04-18", "count": 104, "avg_snr": 20.35, "fp_rate": 0.058}, {"device_id": "device_8", "date": "2026-04-19", "count": 61, "avg_snr": 17.05, "fp_rate": 0.115}, {"device_id": "device_8", "date": "2026-04-20", "count": 283, "avg_snr": 20.07, "fp_rate": 0.049}, {"device_id": "device_8", "date": "2026-04-21", "count": 180, "avg_snr": 19.36, "fp_rate": 0.061}, {"device_id": "device_8", "date": "2026-04-22", "count": 70, "avg_snr": 19.02, "fp_rate": 0.043}, {"device_id": "device_8", "date": "2026-04-23", "count": 79, "avg_snr": 18.09, "fp_rate": 0.051}, {"device_id": "device_8", "date": "2026-04-24", "count": 50, "avg_snr": 17.53, "fp_rate": 0.06}, {"device_id": "device_8", "date": "2026-04-25", "count": 155, "avg_snr": 21.47, "fp_rate": 0.103}, {"device_id": "device_8", "date": "2026-04-26", "count": 175, "avg_snr": 19.37, "fp_rate": 0.051}, {"device_id": "device_8", "date": "2026-04-27", "count": 166, "avg_snr": 20.76, "fp_rate": 0.114}, {"device_id": "device_8", "date": "2026-04-28", "count": 144, "avg_snr": 19.64, "fp_rate": 0.062}, {"device_id": "device_8", "date": "2026-04-29", "count": 134, "avg_snr": 20.04, "fp_rate": 0.06}, {"device_id": "device_8", "date": "2026-04-30", "count": 149, "avg_snr": 21.3, "fp_rate": 0.074}, {"device_id": "device_9", "date": "2026-04-01", "count": 17, "avg_snr": 15.71, "fp_rate": 0.0}, {"device_id": "device_9", "date": "2026-04-02", "count": 71, "avg_snr": 18.03, "fp_rate": 0.056}, {"device_id": "device_9", "date": "2026-04-03", "count": 129, "avg_snr": 21.27, "fp_rate": 0.039}, {"device_id": "device_9", "date": "2026-04-04", "count": 34, "avg_snr": 16.05, "fp_rate": 0.0}, {"device_id": "device_9", "date": "2026-04-05", "count": 129, "avg_snr": 19.19, "fp_rate": 0.07}, {"device_id": "device_9", "date": "2026-04-06", "count": 87, "avg_snr": 22.02, "fp_rate": 0.08}, {"device_id": "device_9", "date": "2026-04-07", "count": 115, "avg_snr": 20.11, "fp_rate": 0.052}, {"device_id": "device_9", "date": "2026-04-08", "count": 62, "avg_snr": 19.45, "fp_rate": 0.113}, {"device_id": "device_9", "date": "2026-04-09", "count": 105, "avg_snr": 18.27, "fp_rate": 0.038}, {"device_id": "device_9", "date": "2026-04-10", "count": 138, "avg_snr": 21.92, "fp_rate": 0.058}, {"device_id": "device_9", "date": "2026-04-11", "count": 70, "avg_snr": 17.03, "fp_rate": 0.029}, {"device_id": "device_9", "date": "2026-04-12", "count": 253, "avg_snr": 21.46, "fp_rate": 0.059}, {"device_id": "device_9", "date": "2026-04-13", "count": 209, "avg_snr": 18.69, "fp_rate": 0.048}, {"device_id": "device_9", "date": "2026-04-14", "count": 105, "avg_snr": 17.97, "fp_rate": 0.029}, {"device_id": "device_9", "date": "2026-04-15", "count": 154, "avg_snr": 18.07, "fp_rate": 0.039}, {"device_id": "device_9", "date": "2026-04-16", "count": 103, "avg_snr": 20.39, "fp_rate": 0.087}, {"device_id": "device_9", "date": "2026-04-17", "count": 25, "avg_snr": 19.27, "fp_rate": 0.12}, {"device_id": "device_9", "date": "2026-04-18", "count": 88, "avg_snr": 20.84, "fp_rate": 0.034}, {"device_id": "device_9", "date": "2026-04-19", "count": 53, "avg_snr": 17.63, "fp_rate": 0.075}, {"device_id": "device_9", "date": "2026-04-20", "count": 263, "avg_snr": 20.71, "fp_rate": 0.053}, {"device_id": "device_9", "date": "2026-04-21", "count": 181, "avg_snr": 19.37, "fp_rate": 0.077}, {"device_id": "device_9", "date": "2026-04-22", "count": 73, "avg_snr": 20.1, "fp_rate": 0.055}, {"device_id": "device_9", "date": "2026-04-23", "count": 74, "avg_snr": 18.93, "fp_rate": 0.068}, {"device_id": "device_9", "date": "2026-04-24", "count": 48, "avg_snr": 17.89, "fp_rate": 0.042}, {"device_id": "device_9", "date": "2026-04-25", "count": 155, "avg_snr": 21.2, "fp_rate": 0.052}, {"device_id": "device_9", "date": "2026-04-26", "count": 172, "avg_snr": 19.47, "fp_rate": 0.064}, {"device_id": "device_9", "date": "2026-04-27", "count": 163, "avg_snr": 20.97, "fp_rate": 0.092}, {"device_id": "device_9", "date": "2026-04-28", "count": 138, "avg_snr": 19.87, "fp_rate": 0.072}, {"device_id": "device_9", "date": "2026-04-29", "count": 134, "avg_snr": 19.15, "fp_rate": 0.045}, {"device_id": "device_9", "date": "2026-04-30", "count": 147, "avg_snr": 20.79, "fp_rate": 0.061}], "type_dev": [{"device_id": "device_1", "predicted_label": "aircraft", "count": 2495}, {"device_id": "device_1", "predicted_label": "bird", "count": 697}, {"device_id": "device_1", "predicted_label": "unknown", "count": 190}, {"device_id": "device_10", "predicted_label": "aircraft", "count": 2622}, {"device_id": "device_10", "predicted_label": "bird", "count": 718}, {"device_id": "device_10", "predicted_label": "unknown", "count": 189}, {"device_id": "device_11", "predicted_label": "aircraft", "count": 2328}, {"device_id": "device_11", "predicted_label": "bird", "count": 653}, {"device_id": "device_11", "predicted_label": "unknown", "count": 158}, {"device_id": "device_12", "predicted_label": "aircraft", "count": 2755}, {"device_id": "device_12", "predicted_label": "bird", "count": 767}, {"device_id": "device_12", "predicted_label": "unknown", "count": 199}, {"device_id": "device_13", "predicted_label": "aircraft", "count": 2681}, {"device_id": "device_13", "predicted_label": "bird", "count": 738}, {"device_id": "device_13", "predicted_label": "unknown", "count": 209}, {"device_id": "device_14", "predicted_label": "aircraft", "count": 2419}, {"device_id": "device_14", "predicted_label": "bird", "count": 652}, {"device_id": "device_14", "predicted_label": "unknown", "count": 190}, {"device_id": "device_15", "predicted_label": "aircraft", "count": 2455}, {"device_id": "device_15", "predicted_label": "bird", "count": 669}, {"device_id": "device_15", "predicted_label": "unknown", "count": 185}, {"device_id": "device_2", "predicted_label": "aircraft", "count": 2731}, {"device_id": "device_2", "predicted_label": "bird", "count": 760}, {"device_id": "device_2", "predicted_label": "unknown", "count": 204}, {"device_id": "device_3", "predicted_label": "aircraft", "count": 1544}, {"device_id": "device_3", "predicted_label": "bird", "count": 418}, {"device_id": "device_3", "predicted_label": "unknown", "count": 127}, {"device_id": "device_4", "predicted_label": "aircraft", "count": 2601}, {"device_id": "device_4", "predicted_label": "bird", "count": 702}, {"device_id": "device_4", "predicted_label": "unknown", "count": 211}, {"device_id": "device_5", "predicted_label": "aircraft", "count": 2429}, {"device_id": "device_5", "predicted_label": "bird", "count": 594}, {"device_id": "device_5", "predicted_label": "unknown", "count": 201}, {"device_id": "device_6", "predicted_label": "aircraft", "count": 2391}, {"device_id": "device_6", "predicted_label": "bird", "count": 657}, {"device_id": "device_6", "predicted_label": "unknown", "count": 179}, {"device_id": "device_7", "predicted_label": "aircraft", "count": 1244}, {"device_id": "device_7", "predicted_label": "bird", "count": 352}, {"device_id": "device_7", "predicted_label": "unknown", "count": 92}, {"device_id": "device_8", "predicted_label": "aircraft", "count": 2696}, {"device_id": "device_8", "predicted_label": "bird", "count": 725}, {"device_id": "device_8", "predicted_label": "unknown", "count": 198}, {"device_id": "device_9", "predicted_label": "aircraft", "count": 2614}, {"device_id": "device_9", "predicted_label": "bird", "count": 699}, {"device_id": "device_9", "predicted_label": "unknown", "count": 182}], "snr_type_hour": [{"hour": 0, "object_type": "aircraft", "snr": 20.54}, {"hour": 0, "object_type": "bird", "snr": 15.14}, {"hour": 0, "object_type": "unknown", "snr": 15.32}, {"hour": 1, "object_type": "aircraft", "snr": 21.16}, {"hour": 1, "object_type": "bird", "snr": 15.41}, {"hour": 1, "object_type": "unknown", "snr": 15.14}, {"hour": 2, "object_type": "aircraft", "snr": 21.24}, {"hour": 2, "object_type": "bird", "snr": 15.21}, {"hour": 2, "object_type": "unknown", "snr": 15.2}, {"hour": 3, "object_type": "aircraft", "snr": 21.27}, {"hour": 3, "object_type": "bird", "snr": 14.87}, {"hour": 3, "object_type": "unknown", "snr": 15.24}, {"hour": 4, "object_type": "aircraft", "snr": 21.06}, {"hour": 4, "object_type": "bird", "snr": 14.82}, {"hour": 4, "object_type": "unknown", "snr": 15.55}, {"hour": 5, "object_type": "aircraft", "snr": 21.31}, {"hour": 5, "object_type": "bird", "snr": 15.32}, {"hour": 5, "object_type": "unknown", "snr": 14.94}, {"hour": 6, "object_type": "aircraft", "snr": 21.19}, {"hour": 6, "object_type": "bird", "snr": 14.76}, {"hour": 6, "object_type": "unknown", "snr": 15.66}, {"hour": 7, "object_type": "aircraft", "snr": 21.93}, {"hour": 7, "object_type": "bird", "snr": 15.0}, {"hour": 7, "object_type": "unknown", "snr": 15.47}, {"hour": 8, "object_type": "aircraft", "snr": 21.42}, {"hour": 8, "object_type": "bird", "snr": 15.12}, {"hour": 8, "object_type": "unknown", "snr": 14.28}, {"hour": 9, "object_type": "aircraft", "snr": 21.66}, {"hour": 9, "object_type": "bird", "snr": 15.47}, {"hour": 9, "object_type": "unknown", "snr": 15.76}, {"hour": 10, "object_type": "aircraft", "snr": 21.16}, {"hour": 10, "object_type": "bird", "snr": 15.32}, {"hour": 10, "object_type": "unknown", "snr": 14.92}, {"hour": 11, "object_type": "aircraft", "snr": 21.46}, {"hour": 11, "object_type": "bird", "snr": 14.82}, {"hour": 11, "object_type": "unknown", "snr": 14.83}, {"hour": 12, "object_type": "aircraft", "snr": 21.94}, {"hour": 12, "object_type": "bird", "snr": 15.7}, {"hour": 12, "object_type": "unknown", "snr": 15.27}, {"hour": 13, "object_type": "aircraft", "snr": 21.56}, {"hour": 13, "object_type": "bird", "snr": 15.0}, {"hour": 13, "object_type": "unknown", "snr": 14.43}, {"hour": 14, "object_type": "aircraft", "snr": 21.36}, {"hour": 14, "object_type": "bird", "snr": 15.18}, {"hour": 14, "object_type": "unknown", "snr": 14.93}, {"hour": 15, "object_type": "aircraft", "snr": 21.26}, {"hour": 15, "object_type": "bird", "snr": 15.34}, {"hour": 15, "object_type": "unknown", "snr": 15.42}, {"hour": 16, "object_type": "aircraft", "snr": 21.71}, {"hour": 16, "object_type": "bird", "snr": 15.98}, {"hour": 16, "object_type": "unknown", "snr": 14.93}, {"hour": 17, "object_type": "aircraft", "snr": 21.37}, {"hour": 17, "object_type": "bird", "snr": 14.77}, {"hour": 17, "object_type": "unknown", "snr": 15.01}, {"hour": 18, "object_type": "aircraft", "snr": 21.81}, {"hour": 18, "object_type": "bird", "snr": 15.09}, {"hour": 18, "object_type": "unknown", "snr": 14.73}, {"hour": 19, "object_type": "aircraft", "snr": 20.72}, {"hour": 19, "object_type": "bird", "snr": 15.26}, {"hour": 19, "object_type": "unknown", "snr": 15.2}, {"hour": 20, "object_type": "aircraft", "snr": 21.74}, {"hour": 20, "object_type": "bird", "snr": 15.86}, {"hour": 20, "object_type": "unknown", "snr": 15.15}, {"hour": 21, "object_type": "aircraft", "snr": 21.23}, {"hour": 21, "object_type": "bird", "snr": 15.74}, {"hour": 21, "object_type": "unknown", "snr": 15.24}, {"hour": 22, "object_type": "aircraft", "snr": 21.41}, {"hour": 22, "object_type": "bird", "snr": 15.64}, {"hour": 22, "object_type": "unknown", "snr": 14.33}, {"hour": 23, "object_type": "aircraft", "snr": 21.18}, {"hour": 23, "object_type": "bird", "snr": 15.05}, {"hour": 23, "object_type": "unknown", "snr": 15.11}], "fp_weather": [{"weather": "clear", "total": 32615, "fp": 1942, "fp_rate": 0.06}, {"weather": "fog", "total": 8269, "fp": 759, "fp_rate": 0.092}, {"weather": "rain", "total": 7636, "fp": 808, "fp_rate": 0.106}], "fp_hour": [{"hour": 0, "total": 1826, "fp": 150, "fp_rate": 0.082}, {"hour": 1, "total": 1845, "fp": 125, "fp_rate": 0.068}, {"hour": 2, "total": 1519, "fp": 128, "fp_rate": 0.084}, {"hour": 3, "total": 1681, "fp": 154, "fp_rate": 0.092}, {"hour": 4, "total": 1723, "fp": 129, "fp_rate": 0.075}, {"hour": 5, "total": 1942, "fp": 141, "fp_rate": 0.073}, {"hour": 6, "total": 2327, "fp": 182, "fp_rate": 0.078}, {"hour": 7, "total": 2526, "fp": 175, "fp_rate": 0.069}, {"hour": 8, "total": 2116, "fp": 133, "fp_rate": 0.063}, {"hour": 9, "total": 2114, "fp": 137, "fp_rate": 0.065}, {"hour": 10, "total": 2233, "fp": 151, "fp_rate": 0.068}, {"hour": 11, "total": 2208, "fp": 177, "fp_rate": 0.08}, {"hour": 12, "total": 2308, "fp": 165, "fp_rate": 0.071}, {"hour": 13, "total": 1815, "fp": 130, "fp_rate": 0.072}, {"hour": 14, "total": 1563, "fp": 115, "fp_rate": 0.074}, {"hour": 15, "total": 1772, "fp": 100, "fp_rate": 0.056}, {"hour": 16, "total": 1852, "fp": 134, "fp_rate": 0.072}, {"hour": 17, "total": 1853, "fp": 124, "fp_rate": 0.067}, {"hour": 18, "total": 2228, "fp": 156, "fp_rate": 0.07}, {"hour": 19, "total": 2208, "fp": 155, "fp_rate": 0.07}, {"hour": 20, "total": 2349, "fp": 167, "fp_rate": 0.071}, {"hour": 21, "total": 2285, "fp": 164, "fp_rate": 0.072}, {"hour": 22, "total": 2260, "fp": 168, "fp_rate": 0.074}, {"hour": 23, "total": 1967, "fp": 149, "fp_rate": 0.076}], "baseline": {"avg_daily": 1617.0, "overall_fp_rate": 0.072, "avg_snr": 19.8, "total_detections": 48520, "active_devices": 15}};
+
+// ============================================================
+// UTILITIES
+// ============================================================
+const $ = id => document.getElementById(id);
+const tt = $('tooltip');
+
+function showTT(html, event) {
+  tt.innerHTML = html;
+  tt.classList.add('visible');
+  moveTT(event);
+}
+function moveTT(event) {
+  tt.style.left = (event.clientX + 14) + 'px';
+  tt.style.top = (event.clientY - 10) + 'px';
+}
+function hideTT() { tt.classList.remove('visible'); }
+
+// ============================================================
+// KPI ROW
+// ============================================================
+function renderKPIs() {
+  const b = RAW.baseline;
+  const fp = (b.overall_fp_rate * 100).toFixed(1);
+  const kpis = [
+    { label: 'Total Detections', value: b.total_detections.toLocaleString(), sub: 'Apr 1–30, 2026', cls: '' },
+    { label: 'Active Devices', value: b.active_devices, sub: '2 degraded (device_3, 7)', cls: 'warn' },
+    { label: 'Avg Daily Detections', value: b.avg_daily.toLocaleString(), sub: 'Fleet baseline', cls: '' },
+    { label: 'Fleet Avg SNR', value: b.avg_snr + ' dB', sub: 'Signal quality baseline', cls: 'good' },
+    { label: 'Fleet FP Rate', value: fp + '%', sub: 'Proxy · SNR<10 threshold', cls: fp > 10 ? 'danger' : fp > 7 ? 'warn' : 'good',
+      badge: fp > 10 ? 'DEGRADED' : fp > 7 ? 'WATCH' : 'NORMAL',
+      badgeCls: fp > 10 ? 'status-degraded' : fp > 7 ? 'status-watch' : 'status-normal' }
+  ];
+  const row = $('kpi-row');
+  kpis.forEach(k => {
+    const div = document.createElement('div');
+    div.className = 'kpi ' + k.cls;
+    div.innerHTML = `<div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+      ${k.badge ? `<div class="status-badge ${k.badgeCls}">${k.badge}</div>` : ''}`;
+    row.appendChild(div);
+  });
+}
+
+// ============================================================
+// CHART 1: DAILY DETECTIONS (multi-line)
+// ============================================================
+function renderDailyChart() {
+  const container = $('chart-daily');
+  const W = container.clientWidth || 640;
+  const H = 220;
+  const margin = { top: 10, right: 20, bottom: 40, left: 50 };
+  const w = W - margin.left - margin.right;
+  const h = H - margin.top - margin.bottom;
+
+  const parseDate = d3.timeParse('%Y-%m-%d');
+  const types = ['aircraft', 'bird', 'unknown'];
+  const colors = { aircraft: '#00d4ff', bird: '#7fff6b', unknown: '#ff6b35' };
+
+  // Pivot data
+  const byDate = {};
+  RAW.daily.forEach(d => {
+    if (!byDate[d.date]) byDate[d.date] = { aircraft: 0, bird: 0, unknown: 0 };
+    byDate[d.date][d.predicted_label] = d.count;
+  });
+  // Also add fleet daily total
+  const fleetMap = {};
+  RAW.fleet_daily.forEach(d => { fleetMap[d.date] = d.total; });
+
+  const dates = Object.keys(byDate).sort();
+  const data = dates.map(date => ({ date: parseDate(date), ...byDate[date], total: fleetMap[date] || 0 }));
+
+  const xScale = d3.scaleTime().domain(d3.extent(data, d => d.date)).range([0, w]);
+  const yMax = d3.max(data, d => d.total);
+  const yScale = d3.scaleLinear().domain([0, yMax * 1.1]).range([h, 0]);
+  const baseline = RAW.baseline.avg_daily;
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  // Grid
+  g.append('g').attr('class', 'grid')
+    .call(d3.axisLeft(yScale).tickSize(-w).tickFormat('').ticks(5));
+
+  // Lines per type
+  types.forEach(type => {
+    const line = d3.line().x(d => xScale(d.date)).y(d => yScale(d[type])).curve(d3.curveMonotoneX);
+    g.append('path').datum(data).attr('fill', 'none')
+      .attr('stroke', colors[type]).attr('stroke-width', 1.5).attr('opacity', 0.8)
+      .attr('d', line);
+  });
+
+  // Baseline reference line
+  g.append('line')
+    .attr('x1', 0).attr('x2', w)
+    .attr('y1', yScale(baseline / 3)).attr('y2', yScale(baseline / 3))
+    .attr('stroke', '#ffb020').attr('stroke-width', 1)
+    .attr('stroke-dasharray', '4,3').attr('opacity', 0.6);
+  g.append('text').attr('class', 'baseline-label')
+    .attr('x', w - 4).attr('y', yScale(baseline / 3) - 4)
+    .attr('text-anchor', 'end').text('FLEET AVG (aircraft)');
+
+  // Axes
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
+    .call(d3.axisBottom(xScale).ticks(6).tickFormat(d3.timeFormat('%b %d')));
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(yScale).ticks(5));
+
+  // Hover overlay
+  const bisect = d3.bisector(d => d.date).left;
+  const overlay = g.append('rect').attr('width', w).attr('height', h)
+    .attr('fill', 'none').attr('pointer-events', 'all');
+  const vline = g.append('line').attr('y1', 0).attr('y2', h)
+    .attr('stroke', '#ffffff').attr('stroke-width', 1).attr('opacity', 0).attr('stroke-dasharray', '3,3');
+
+  overlay.on('mousemove', function(event) {
+    const [mx] = d3.pointer(event);
+    const x0 = xScale.invert(mx);
+    const i = bisect(data, x0, 1);
+    const d = data[Math.min(i, data.length - 1)];
+    if (!d) return;
+    vline.attr('x1', xScale(d.date)).attr('x2', xScale(d.date)).attr('opacity', 0.4);
+    const fmt = d3.timeFormat('%b %d');
+    showTT(`<strong>${fmt(d.date)}</strong><br>
+      ✈ Aircraft: ${d.aircraft}<br>
+      🐦 Birds: ${d.bird}<br>
+      ❓ Unknown: ${d.unknown}`, event);
+  }).on('mouseleave', () => { vline.attr('opacity', 0); hideTT(); });
+
+  // Legend
+  const legendEl = $('legend-daily');
+  types.forEach(t => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-line" style="background:${colors[t]}"></div>${t}`;
+    legendEl.appendChild(item);
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// CHART 2: TYPE DONUT
+// ============================================================
+function renderTypeChart() {
+  const container = $('chart-types');
+  const W = container.clientWidth || 280;
+  const H = 240;
+  const R = Math.min(W, H) / 2 - 20;
+  const colors = { aircraft: '#00d4ff', bird: '#7fff6b', unknown: '#ff6b35' };
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${W / 2},${H / 2})`);
+
+  const total = d3.sum(RAW.type_dist, d => d.count);
+  const pie = d3.pie().value(d => d.count).sort(null);
+  const arc = d3.arc().innerRadius(R * 0.6).outerRadius(R);
+  const arcHover = d3.arc().innerRadius(R * 0.58).outerRadius(R + 6);
+
+  const arcs = g.selectAll('.arc').data(pie(RAW.type_dist)).enter().append('g');
+
+  arcs.append('path')
+    .attr('d', arc)
+    .attr('fill', d => colors[d.data.predicted_label])
+    .attr('opacity', 0.85)
+    .on('mouseover', function(event, d) {
+      d3.select(this).attr('d', arcHover).attr('opacity', 1);
+      const pct = (d.data.count / total * 100).toFixed(1);
+      showTT(`<strong>${d.data.predicted_label}</strong><br>${d.data.count.toLocaleString()} detections<br>${pct}% of fleet`, event);
+    })
+    .on('mousemove', moveTT)
+    .on('mouseleave', function() { d3.select(this).attr('d', arc).attr('opacity', 0.85); hideTT(); });
+
+  // Center text
+  g.append('text').attr('text-anchor', 'middle').attr('dy', '-0.3em')
+    .attr('font-family', 'Space Mono').attr('font-size', '18px').attr('fill', '#e8eaf0').attr('font-weight', '700')
+    .text(total.toLocaleString());
+  g.append('text').attr('text-anchor', 'middle').attr('dy', '1.2em')
+    .attr('font-family', 'Space Mono').attr('font-size', '9px').attr('fill', '#6b7499').attr('letter-spacing', '0.1em')
+    .text('DETECTIONS');
+
+  // Labels
+  const labelArc = d3.arc().innerRadius(R + 18).outerRadius(R + 18);
+  RAW.type_dist.forEach(d => {
+    const pd = pie(RAW.type_dist).find(p => p.data.predicted_label === d.predicted_label);
+    const [lx, ly] = labelArc.centroid(pd);
+    const pct = (d.count / total * 100).toFixed(0);
+    g.append('text').attr('x', lx).attr('y', ly)
+      .attr('text-anchor', lx > 0 ? 'start' : 'end')
+      .attr('font-family', 'Space Mono').attr('font-size', '10px')
+      .attr('fill', colors[d.predicted_label])
+      .text(`${pct}%`);
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// CHART 3: FLEET HEATMAP (device × day)
+// ============================================================
+function renderFleetHeatmap() {
+  const container = $('chart-fleet-heatmap');
+  const W = container.clientWidth || 900;
+  const margin = { top: 10, right: 20, bottom: 50, left: 90 };
+
+  const dates = [...new Set(RAW.dev_daily.map(d => d.date))].sort();
+  const devices = [...new Set(RAW.dev_daily.map(d => d.device_id))].sort((a, b) => {
+    const n = x => parseInt(x.split('_')[1]);
+    return n(a) - n(b);
+  });
+
+  const cellW = Math.floor((W - margin.left - margin.right) / dates.length);
+  const cellH = 20;
+  const H = devices.length * cellH + margin.top + margin.bottom;
+
+  const snrExtent = d3.extent(RAW.dev_daily, d => d.avg_snr);
+  const colorScale = d3.scaleSequential(d3.interpolateBlues).domain([snrExtent[0] - 1, snrExtent[1] + 1]);
+
+  const map = {};
+  RAW.dev_daily.forEach(d => { map[d.device_id + '|' + d.date] = d; });
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const xScale = d3.scaleBand().domain(dates).range([0, dates.length * cellW]).padding(0.05);
+  const yScale = d3.scaleBand().domain(devices).range([0, devices.length * cellH]).padding(0.08);
+
+  devices.forEach(dev => {
+    dates.forEach(date => {
+      const d = map[dev + '|' + date];
+      if (!d) return;
+      g.append('rect')
+        .attr('x', xScale(date)).attr('y', yScale(dev))
+        .attr('width', xScale.bandwidth()).attr('height', yScale.bandwidth())
+        .attr('fill', colorScale(d.avg_snr))
+        .attr('opacity', 0.9)
+        .on('mouseover', function(event) {
+          d3.select(this).attr('opacity', 1).attr('stroke', '#ffffff').attr('stroke-width', 1);
+          showTT(`<strong>${dev} · ${date}</strong><br>Detections: ${d.count}<br>Avg SNR: ${d.avg_snr} dB<br>FP Rate: ${(d.fp_rate * 100).toFixed(1)}%`, event);
+        })
+        .on('mousemove', moveTT)
+        .on('mouseleave', function() { d3.select(this).attr('opacity', 0.9).attr('stroke', 'none'); hideTT(); });
+    });
+  });
+
+  // Y axis (device names)
+  const degraded = ['device_3', 'device_7'];
+  devices.forEach(dev => {
+    const y = yScale(dev) + yScale.bandwidth() / 2;
+    g.append('text')
+      .attr('x', -8).attr('y', y).attr('dy', '0.35em')
+      .attr('text-anchor', 'end')
+      .attr('font-family', 'Space Mono').attr('font-size', '10px')
+      .attr('fill', degraded.includes(dev) ? '#ff3b5c' : '#6b7499')
+      .text(dev + (degraded.includes(dev) ? ' ⚠' : ''));
+  });
+
+  // X axis (every 5 days)
+  const tickDates = dates.filter((_, i) => i % 5 === 0);
+  tickDates.forEach(date => {
+    g.append('text')
+      .attr('x', (xScale(date) || 0) + xScale.bandwidth() / 2)
+      .attr('y', devices.length * cellH + 20)
+      .attr('text-anchor', 'middle')
+      .attr('font-family', 'Space Mono').attr('font-size', '9px').attr('fill', '#6b7499')
+      .text(date.slice(5));
+  });
+
+  // Color legend
+  const lgW = 120, lgH = 8;
+  const lgX = W - margin.left - margin.right - lgW - 20;
+  const lgY = devices.length * cellH + 32;
+  const defs = svg.append('defs');
+  const grad = defs.append('linearGradient').attr('id', 'snr-grad');
+  d3.range(0, 1.01, 0.1).forEach(t => {
+    grad.append('stop').attr('offset', t)
+      .attr('stop-color', d3.interpolateBlues(t));
+  });
+  g.append('rect').attr('x', lgX).attr('y', lgY).attr('width', lgW).attr('height', lgH)
+    .attr('fill', 'url(#snr-grad)');
+  g.append('text').attr('x', lgX).attr('y', lgY - 4)
+    .attr('font-family', 'Space Mono').attr('font-size', '9px').attr('fill', '#6b7499')
+    .text('SNR (dB): low');
+  g.append('text').attr('x', lgX + lgW).attr('y', lgY - 4)
+    .attr('text-anchor', 'end')
+    .attr('font-family', 'Space Mono').attr('font-size', '9px').attr('fill', '#6b7499')
+    .text('high');
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// CHART 4: SNR HEATMAP (hour × weather)
+// ============================================================
+function renderSNRHeatmap() {
+  const container = $('chart-snr-heat');
+  const W = container.clientWidth || 420;
+  const margin = { top: 20, right: 20, bottom: 50, left: 60 };
+  const hours = d3.range(0, 24);
+  const weathers = ['clear', 'fog', 'rain'];
+  const cellW = Math.floor((W - margin.left - margin.right) / 24);
+  const cellH = 44;
+  const H = weathers.length * cellH + margin.top + margin.bottom;
+
+  const snrVals = RAW.snr_heat.map(d => d.snr);
+  const colorScale = d3.scaleSequential(d3.interpolateBlues).domain([d3.min(snrVals) - 1, d3.max(snrVals) + 1]);
+
+  const map = {};
+  RAW.snr_heat.forEach(d => { map[d.hour + '|' + d.weather] = d.snr; });
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  weathers.forEach((w, wi) => {
+    hours.forEach(h => {
+      const snr = map[h + '|' + w] || 0;
+      const rect = g.append('rect')
+        .attr('x', h * cellW).attr('y', wi * cellH)
+        .attr('width', cellW - 2).attr('height', cellH - 4)
+        .attr('fill', colorScale(snr)).attr('rx', 2);
+
+      // Value label in cell
+      if (cellW > 16) {
+        g.append('text')
+          .attr('x', h * cellW + cellW / 2 - 1).attr('y', wi * cellH + cellH / 2 - 2 + 3)
+          .attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
+          .attr('font-family', 'Space Mono').attr('font-size', '7px')
+          .attr('fill', snr > 19 ? '#0a0d14' : '#e8eaf0')
+          .text(snr.toFixed(1));
+      }
+
+      rect.on('mouseover', function(event) {
+        d3.select(this).attr('stroke', '#ffffff').attr('stroke-width', 1);
+        showTT(`<strong>${w} · ${String(h).padStart(2,'0')}:00</strong><br>Avg SNR: ${snr.toFixed(2)} dB`, event);
+      }).on('mousemove', moveTT)
+        .on('mouseleave', function() { d3.select(this).attr('stroke', 'none'); hideTT(); });
+    });
+
+    // Y label
+    g.append('text').attr('x', -8).attr('y', wi * cellH + cellH / 2 - 2)
+      .attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+      .attr('font-family', 'Space Mono').attr('font-size', '10px').attr('fill', '#6b7499')
+      .text(w);
+  });
+
+  // X axis hours
+  [0, 6, 12, 18, 23].forEach(h => {
+    g.append('text').attr('x', h * cellW + cellW / 2).attr('y', weathers.length * cellH + 16)
+      .attr('text-anchor', 'middle')
+      .attr('font-family', 'Space Mono').attr('font-size', '9px').attr('fill', '#6b7499')
+      .text(h + ':00');
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// CHART 5: SNR by type & hour
+// ============================================================
+function renderSNRTypeChart() {
+  const container = $('chart-snr-type');
+  const W = container.clientWidth || 420;
+  const H = 200;
+  const margin = { top: 10, right: 20, bottom: 40, left: 44 };
+  const w = W - margin.left - margin.right;
+  const h = H - margin.top - margin.bottom;
+
+  const colors = { aircraft: '#00d4ff', bird: '#7fff6b', unknown: '#ff6b35' };
+  const types = ['aircraft', 'bird', 'unknown'];
+  const grouped = {};
+  types.forEach(t => { grouped[t] = []; });
+  RAW.snr_type_hour.forEach(d => {
+    if (grouped[d.object_type]) grouped[d.object_type].push({ hour: d.hour, snr: d.snr });
+  });
+
+  const xScale = d3.scaleLinear().domain([0, 23]).range([0, w]);
+  const yExtent = d3.extent(RAW.snr_type_hour, d => d.snr);
+  const yScale = d3.scaleLinear().domain([yExtent[0] - 1, yExtent[1] + 1]).range([h, 0]);
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  g.append('g').attr('class', 'grid').call(d3.axisLeft(yScale).tickSize(-w).tickFormat('').ticks(4));
+
+  types.forEach(type => {
+    const data = grouped[type].sort((a, b) => a.hour - b.hour);
+    const line = d3.line().x(d => xScale(d.hour)).y(d => yScale(d.snr)).curve(d3.curveMonotoneX);
+    g.append('path').datum(data).attr('fill', 'none')
+      .attr('stroke', colors[type]).attr('stroke-width', 2).attr('opacity', 0.85)
+      .attr('d', line);
+    // End dot
+    const last = data[data.length - 1];
+    if (last) {
+      g.append('circle').attr('cx', xScale(last.hour)).attr('cy', yScale(last.snr))
+        .attr('r', 3).attr('fill', colors[type]);
+    }
+  });
+
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
+    .call(d3.axisBottom(xScale).ticks(6).tickFormat(d => d + ':00'));
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(yScale).ticks(4).tickFormat(d => d + ' dB'));
+
+  // Legend
+  const legendEl = $('legend-snr-type');
+  types.forEach(t => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-line" style="background:${colors[t]}"></div>${t}`;
+    legendEl.appendChild(item);
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// CHART 6: FP by weather bar
+// ============================================================
+function renderFPWeather() {
+  const container = $('chart-fp-weather');
+  const W = container.clientWidth || 280;
+  const H = 180;
+  const margin = { top: 20, right: 20, bottom: 40, left: 60 };
+  const w = W - margin.left - margin.right;
+  const h = H - margin.top - margin.bottom;
+
+  const data = RAW.fp_weather.sort((a, b) => a.fp_rate - b.fp_rate);
+  const weatherColors = { clear: '#00d4ff', fog: '#ffb020', rain: '#ff3b5c' };
+
+  const xScale = d3.scaleLinear().domain([0, 0.15]).range([0, w]);
+  const yScale = d3.scaleBand().domain(data.map(d => d.weather)).range([0, h]).padding(0.3);
+
+  const svg = d3.create('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  g.append('g').attr('class', 'grid').call(d3.axisTop(xScale).tickSize(h).tickFormat('').ticks(4))
+    .attr('transform', `translate(0,0)`);
+
+  // Fleet avg reference
+  const fleetFP = RAW.baseline.overall_fp_rate;
+  g.append('line').attr('x1', xScale(fleetFP)).attr('x2', xScale(fleetFP))
+    .attr('y1', -8).attr('y2', h)
+    .attr('stroke', '#ffb020').attr('stroke-width', 1).attr('stroke-dasharray', '4,3');
+  g.append('text').attr('x', xScale(fleetFP) + 3).attr('y', -2)
+    .attr('font-family', 'Space Mono').attr('font-size', '8px').attr('fill', '#ffb020')
+    .text('fleet avg');
+
+  data.forEach(d => {
+    g.append('rect')
+      .attr('x', 0).attr('y', yScale(d.weather))
+      .attr('width', xScale(d.fp_rate)).attr('height', yScale.bandwidth())
+      .attr('fill', weatherColors[d.weather]).attr('opacity', 0.8)
+      .on('mouseover', event => showTT(`<strong>${d.weather}</strong><br>FP Rate: ${(d.fp_rate * 100).toFixed(1)}%<br>Total detections: ${d.total.toLocaleString()}`, event))
+      .on('mousemove', moveTT).on('mouseleave', hideTT);
+
+    g.append('text').attr('x', xScale(d.fp_rate) + 4).attr('y', yScale(d.weather) + yScale.bandwidth() / 2)
+      .attr('dominant-baseline', 'middle')
+      .attr('font-family', 'Space Mono').attr('font-size', '10px').attr('fill', weatherColors[d.weather])
+      .text((d.fp_rate * 100).toFixed(1) + '%');
+  });
+
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(yScale));
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
+    .call(d3.axisBottom(xScale).ticks(4).tickFormat(d => (d * 100).toFixed(0) + '%'));
+
+  container.appendChild(svg.node());
+}
+
+// ============================================================
+// SPARKLINE TABLE
+// ============================================================
+function renderSparkTable() {
+  const container = $('spark-table-container');
+
+  // Build per-device sparkline data
+  const deviceSparkData = {};
+  const dates = [...new Set(RAW.fp_spark.map(d => d.date))].sort();
+  RAW.fp_spark.forEach(d => {
+    if (!deviceSparkData[d.device_id]) deviceSparkData[d.device_id] = {};
+    deviceSparkData[d.device_id][d.date] = d.fp_rate;
+  });
+
+  // Sort devices by fp_rate desc
+  const sortedDevices = RAW.fp_dev.sort((a, b) => b.fp_rate - a.fp_rate);
+  const degraded = ['device_3', 'device_7'];
+  const watch = ['device_11'];
+
+  const table = document.createElement('table');
+  table.className = 'spark-table';
+  table.innerHTML = `<thead><tr>
+    <th>Device</th>
+    <th>30-day Trend</th>
+    <th>FP Rate</th>
+    <th>Avg SNR</th>
+    <th>Status</th>
+  </tr></thead>`;
+
+  const tbody = document.createElement('tbody');
+
+  sortedDevices.forEach(dev => {
+    const sparkVals = dates.map(d => deviceSparkData[dev.device_id]?.[d] || 0);
+    const isDegraded = degraded.includes(dev.device_id);
+    const isWatch = watch.includes(dev.device_id);
+    const sparkW = 100, sparkH = 24;
+
+    // Mini sparkline SVG
+    const sparkMax = Math.max(d3.max(sparkVals), 0.01);
+    const sparkXScale = d3.scaleLinear().domain([0, sparkVals.length - 1]).range([2, sparkW - 2]);
+    const sparkYScale = d3.scaleLinear().domain([0, sparkMax]).range([sparkH - 2, 2]);
+    const sparkLine = d3.line().x((d, i) => sparkXScale(i)).y(d => sparkYScale(d)).curve(d3.curveMonotoneX);
+
+    const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svgEl.setAttribute('width', sparkW);
+    svgEl.setAttribute('height', sparkH);
+
+    // Baseline
+    const baseY = sparkYScale(0.072);
+    const baseLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    baseLine.setAttribute('x1', 2); baseLine.setAttribute('x2', sparkW - 2);
+    baseLine.setAttribute('y1', baseY); baseLine.setAttribute('y2', baseY);
+    baseLine.setAttribute('stroke', '#ffb020'); baseLine.setAttribute('stroke-width', '0.8');
+    baseLine.setAttribute('stroke-dasharray', '2,2'); baseLine.setAttribute('opacity', '0.5');
+    svgEl.appendChild(baseLine);
+
+    const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pathEl.setAttribute('d', sparkLine(sparkVals));
+    pathEl.setAttribute('fill', 'none');
+    pathEl.setAttribute('stroke', isDegraded ? '#ff3b5c' : isWatch ? '#ffb020' : '#00d4ff');
+    pathEl.setAttribute('stroke-width', '1.5');
+    svgEl.appendChild(pathEl);
+
+    // Last dot
+    const lastI = sparkVals.length - 1;
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', sparkXScale(lastI));
+    dot.setAttribute('cy', sparkYScale(sparkVals[lastI]));
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', isDegraded ? '#ff3b5c' : isWatch ? '#ffb020' : '#00d4ff');
+    svgEl.appendChild(dot);
+
+    const fpPct = (dev.fp_rate * 100).toFixed(1);
+    const statusLabel = isDegraded ? '<span class="status-badge status-degraded">DEGRADED</span>'
+      : isWatch ? '<span class="status-badge status-watch">WATCH</span>'
+      : '<span class="status-badge status-normal">NORMAL</span>';
+
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td><span class="device-name ${isDegraded ? 'degraded' : isWatch ? 'watch' : ''}">${dev.device_id}</span></td>
+      <td></td>
+      <td>
+        <span class="fp-bar-bg"><span class="fp-bar-fill" style="width:${Math.min(dev.fp_rate / 0.2 * 100, 100)}%;background:${isDegraded ? '#ff3b5c' : isWatch ? '#ffb020' : '#00d4ff'}"></span></span>
+        ${fpPct}%
+      </td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px">${dev.avg_snr} dB</td>
+      <td>${statusLabel}</td>
+    `;
+    row.cells[1].appendChild(svgEl);
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+// ============================================================
+// TABS
+// ============================================================
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.layer').forEach(l => l.classList.remove('active'));
+    tab.classList.add('active');
+    $( tab.dataset.layer).classList.add('active');
+  });
+});
+
+// ============================================================
+// INIT
+// ============================================================
+renderKPIs();
+renderDailyChart();
+renderTypeChart();
+renderFleetHeatmap();
+renderSNRHeatmap();
+renderSNRTypeChart();
+renderFPWeather();
+renderSparkTable();
+</script>
+</body>
+</html>
